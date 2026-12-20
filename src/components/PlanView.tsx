@@ -1,11 +1,13 @@
 import { useState } from 'react';
-import { Play, RefreshCw, Repeat, Sparkles } from 'lucide-react';
+import { Footprints, Play, RefreshCw, Repeat, Sparkles } from 'lucide-react';
+import { buildCardioPlanForDay } from '../engine/trainingEngine';
 import { useAppStore } from '../store/useAppStore';
 import type { PlannedExercise } from '../types';
 import { ExerciseVideoModal } from './ExerciseVideoModal';
 import { NutritionDocCard } from './NutritionDocCard';
 
 export function PlanView() {
+  const profile = useAppStore((s) => s.profile);
   const currentPlan = useAppStore((s) => s.currentPlan);
   const settings = useAppStore((s) => s.settings);
   const aiBusy = useAppStore((s) => s.aiBusy);
@@ -20,6 +22,10 @@ export function PlanView() {
   const hasApiKey = Boolean(settings?.geminiApiKey);
   const safeIdx = Math.min(selectedDayIdx, Math.max(0, currentPlan.days.length - 1));
   const selectedDay = currentPlan.days[safeIdx];
+  const dayCardio =
+    selectedDay && profile
+      ? selectedDay.cardio ?? buildCardioPlanForDay(profile, selectedDay.focus, safeIdx)
+      : null;
 
   const handleSwap = async (dayId: string, idx: number, name: string) => {
     const reason = window.prompt(
@@ -124,6 +130,25 @@ export function PlanView() {
                 </div>
               ))}
             </div>
+
+            {dayCardio && (
+              <div className="border-t border-white/10 bg-[#2C2C2E]/35 px-4 py-3.5">
+                <div className="flex items-center gap-2.5">
+                  <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-[#FF9F0A]/15 text-[#FF9F0A]">
+                    <Footprints className="h-4 w-4" />
+                  </div>
+                  <div className="min-w-0">
+                    <p className="text-[14px] font-semibold text-white">
+                      Cardio: {dayCardio.exercise} · {dayCardio.durationMinutes} min
+                    </p>
+                    <p className="text-xs text-[#FF9F0A]">
+                      {dayCardio.when} · {dayCardio.intensity}
+                    </p>
+                  </div>
+                </div>
+                <p className="mt-2 text-xs leading-relaxed text-[#8E8E93]">{dayCardio.howTo}</p>
+              </div>
+            )}
           </div>
         )}
       </div>

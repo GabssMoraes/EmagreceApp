@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   assessInactivity,
+  buildCardioPlanForDay,
   buildFallbackNextWorkoutGuidance,
   buildFallbackWeeklyPlan,
   calculateRestSeconds,
@@ -123,6 +124,10 @@ describe('trainingEngine', () => {
     const plan = buildFallbackWeeklyPlan(baseProfile);
     expect(plan.days.length).toBe(4);
     expect(plan.days[0].exercises.length).toBeGreaterThanOrEqual(4);
+    expect(plan.days[0].cardio?.durationMinutes).toBeGreaterThan(0);
+
+    const legCardio = buildCardioPlanForDay(baseProfile, 'Inferiores — Quadríceps', 0);
+    expect(['Bicicleta ergométrica', 'Elíptico']).toContain(legCardio.exercise);
   });
 
   it('calculates next workout recommended time and no-loss deadline', () => {

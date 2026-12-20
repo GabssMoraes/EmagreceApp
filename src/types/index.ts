@@ -115,11 +115,20 @@ export interface PlannedExercise {
   youtubeQuery?: string;
 }
 
+export interface CardioPlan {
+  exercise: string;
+  durationMinutes: number;
+  intensity: string;
+  when: string;
+  howTo: string;
+}
+
 export interface PlannedWorkoutDay {
   id: string;
   dayLabel: string; // ex: "Treino A"
   focus: string; // ex: "Peito, Ombros e Tríceps"
   exercises: PlannedExercise[];
+  cardio?: CardioPlan;
 }
 
 export interface WeeklyPlan {

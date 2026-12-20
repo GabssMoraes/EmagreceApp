@@ -1,6 +1,7 @@
 import { EXERCISE_CATALOG } from '../data/exerciseCatalog';
 import type {
   BodyRegion,
+  CardioPlan,
   ExerciseEquipment,
   FitnessGoal,
   InactivityAssessment,
@@ -500,6 +501,81 @@ function toPlannedExercise(
   };
 }
 
+export function buildCardioPlanForDay(
+  profile: UserProfile,
+  focus: string,
+  dayIndex = 0
+): CardioPlan {
+  const focusLower = focus.toLowerCase();
+  const isLegDay =
+    focusLower.includes('perna') ||
+    focusLower.includes('inferior') ||
+    focusLower.includes('quadríceps') ||
+    focusLower.includes('posterior');
+  const hasJointLimit = /joelho|tornozelo|lombar|coluna|quadril/i.test(
+    profile.limitations || ''
+  );
+  const isHome =
+    profile.equipment === 'home_dumbbells' || profile.equipment === 'bodyweight';
+
+  let durationMinutes = 15;
+  let intensity = 'Moderado · Zona 2 (consegue conversar)';
+
+  if (profile.readaptationWorkoutsRemaining > 0) {
+    durationMinutes = 12;
+    intensity = 'Leve · Zona 1–2 (readaptação)';
+  } else if (profile.goal === 'fat_loss') {
+    durationMinutes = isLegDay ? 20 : 25;
+    intensity = 'Moderado · Zona 2 (125–145 bpm)';
+  } else if (profile.goal === 'conditioning') {
+    durationMinutes = 20;
+    intensity = 'Moderado a firme · Zona 2–3';
+  } else if (profile.goal === 'strength') {
+    durationMinutes = 12;
+    intensity = 'Leve · Zona 1–2 (recuperação ativa)';
+  } else {
+    // hypertrophy
+    durationMinutes = isLegDay ? 12 : 15;
+    intensity = 'Leve a moderado · Zona 2';
+  }
+
+  let exercise = 'Esteira inclinada';
+  let howTo =
+    'Inclinação 6–8%, velocidade 4,8–5,5 km/h. Mantenha postura ereta sem segurar no painel.';
+
+  if (isHome) {
+    if (hasJointLimit || isLegDay) {
+      exercise = 'Caminhada leve ao ar livre';
+      howTo =
+        'Passo firme e contínuo em terreno plano, ombros relaxados e respiração controlada pelo nariz.';
+    } else {
+      exercise = dayIndex % 2 === 0 ? 'Caminhada rápida' : 'Polichinelo + corrida no lugar';
+      howTo =
+        dayIndex % 2 === 0
+          ? 'Passada rápida mantendo frequência constante sem correr, braços acompanhando o ritmo.'
+          : 'Alterne 40s em ritmo moderado com 20s andando no lugar para controlar os batimentos.';
+    }
+  } else if (isLegDay || hasJointLimit) {
+    exercise = dayIndex % 2 === 0 ? 'Bicicleta ergométrica' : 'Elíptico';
+    howTo =
+      exercise === 'Bicicleta ergométrica'
+        ? 'Banco na altura do quadril, carga leve-moderada e cadência constante (70–85 rpm) sem forçar o joelho.'
+        : 'Movimento contínuo e fluido sem tirar o calcanhar do apoio, usando braços e pernas juntos.';
+  } else if (profile.goal === 'conditioning' && dayIndex % 2 === 1) {
+    exercise = 'Escada ou Remo ergômetro';
+    howTo =
+      'Ritmo constante sem apoiar o peso nos corrimãos; foque em respiração profunda e cadência estável.';
+  }
+
+  return {
+    exercise,
+    durationMinutes,
+    intensity,
+    when: 'Pós-treino',
+    howTo
+  };
+}
+
 export function buildFallbackWeeklyPlan(profile: UserProfile): WeeklyPlan {
   const { goal, levelId, daysPerWeek, equipment } = profile;
 
@@ -655,6 +731,11 @@ export function buildFallbackWeeklyPlan(profile: UserProfile): WeeklyPlan {
     }
   }
 
+  const daysWithCardio = days.map((day, idx) => ({
+    ...day,
+    cardio: buildCardioPlanForDay(profile, day.focus, idx)
+  }));
+
   return {
     createdAt: new Date().toISOString(),
     weekStartDate: getTodayIsoDate(),
@@ -663,7 +744,7 @@ export function buildFallbackWeeklyPlan(profile: UserProfile): WeeklyPlan {
     aiMotivation:
       'Consistência vence intensidade isolada. Foque na técnica limpa hoje e deixe o app guiar suas cargas!',
     source: 'local',
-    days
+    days: daysWithCardio
   };
 }
 

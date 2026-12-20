@@ -7,6 +7,7 @@ import {
   Check,
   CheckCircle2,
   Clock,
+  Footprints,
   Minus,
   Play,
   Plus,
@@ -16,6 +17,7 @@ import {
   TrendingUp
 } from 'lucide-react';
 import {
+  buildCardioPlanForDay,
   calculateRestSeconds,
   evaluateLoadProgression
 } from '../engine/trainingEngine';
@@ -255,6 +257,9 @@ export function ActiveWorkoutView() {
 
   const targetSets = planned?.sets ?? 3;
   const exerciseDone = ex.sets.length >= targetSets;
+  const dayCardio =
+    activeWorkout.planDay.cardio ??
+    buildCardioPlanForDay(profile, activeWorkout.planDay.focus, 0);
 
   return (
     <div className="space-y-5 pb-40">
@@ -499,6 +504,26 @@ export function ActiveWorkoutView() {
               </div>
             ))}
           </div>
+        </div>
+      )}
+
+      {/* Cardio pós-treino no último exercício */}
+      {safeIdx === totalExercises - 1 && (
+        <div className="ios-card space-y-2 p-4">
+          <div className="flex items-center gap-2.5">
+            <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-[#FF9F0A]/15 text-[#FF9F0A]">
+              <Footprints className="h-4 w-4" />
+            </div>
+            <div className="min-w-0">
+              <p className="text-[15px] font-bold text-white">
+                Cardio: {dayCardio.exercise} · {dayCardio.durationMinutes} min
+              </p>
+              <p className="text-xs text-[#FF9F0A]">
+                {dayCardio.when} · {dayCardio.intensity}
+              </p>
+            </div>
+          </div>
+          <p className="text-[13px] leading-relaxed text-[#8E8E93]">{dayCardio.howTo}</p>
         </div>
       )}
 

@@ -1,12 +1,14 @@
 import { GoogleGenAI } from '@google/genai';
 import { EXERCISE_CATALOG, findCatalogExercise } from '../data/exerciseCatalog';
 import {
+  buildCardioPlanForDay,
   calculateRestSeconds,
   getGoalTargets,
   getLevelById,
   getTodayIsoDate
 } from '../engine/trainingEngine';
 import type {
+  CardioPlan,
   InactivityAssessment,
   NextWorkoutGuidance,
   NutritionContext,
@@ -196,9 +198,10 @@ ${catalogList}
 REGRAS OBRIGATÓRIAS:
 1. Retorne EXATAMENTE ${profile.daysPerWeek} dias de treino no array "days".
 2. Cada dia deve ter entre 4 e 6 exercícios adequados ao tempo de ${profile.minutesPerWorkout} min.
-3. Respeite as faixas base (${targets.repMin}-${targets.repMax} reps) ajustando conforme o exercício.
-4. Escreva "aiMotivation" em português do Brasil, curto (2 frases), direto e empolgante.
-5. Retorne APENAS JSON válido no formato:
+3. Inclua em CADA dia o objeto "cardio" com o melhor exercício aeróbico para aquele dia (ex: bicicleta em dia de perna, esteira inclinada em superiores, respeitando limitações e meta da nutricionista), duração em minutos, intensidade e como fazer em 1 frase prática.
+4. Respeite as faixas base (${targets.repMin}-${targets.repMax} reps) ajustando conforme o exercício.
+5. Escreva "aiMotivation" em português do Brasil, curto (2 frases), direto e empolgante.
+6. Retorne APENAS JSON válido no formato:
 {
   "splitName": "ex: ABC ou Upper/Lower",
   "summary": "resumo curto da estratégia da semana",
@@ -222,7 +225,14 @@ REGRAS OBRIGATÓRIAS:
           "restSeconds": 90,
           "notes": "dica rápida de execução"
         }
-      ]
+      ],
+      "cardio": {
+        "exercise": "Esteira inclinada",
+        "durationMinutes": 20,
+        "intensity": "Moderado · Zona 2",
+        "when": "Pós-treino",
+        "howTo": "Inclinação 6–8%, velocidade 5,0 km/h, sem segurar no painel."
+      }
     }
   ]
 }
@@ -247,12 +257,28 @@ REGRAS OBRIGATÓRIAS:
     throw new Error('A IA retornou um formato inesperado. Tente gerar novamente.');
   }
 
-  const days: PlannedWorkoutDay[] = parsed.days.map((day, idx) => ({
-    id: day.id || `day-${idx + 1}`,
-    dayLabel: day.dayLabel || `Treino ${String.fromCharCode(65 + idx)}`,
-    focus: day.focus || 'Treino Geral',
-    exercises: (day.exercises ?? []).map((ex) => hydrateExercise(ex, profile))
-  }));
+  const days: PlannedWorkoutDay[] = parsed.days.map((day, idx) => {
+    const focus = day.focus || 'Treino Geral';
+    const fallbackCardio = buildCardioPlanForDay(profile, focus, idx);
+    const rawCardio = day.cardio as Partial<CardioPlan> | undefined;
+    const cardio: CardioPlan = rawCardio?.exercise
+      ? {
+          exercise: rawCardio.exercise,
+          durationMinutes: Math.max(5, Math.min(60, Number(rawCardio.durationMinutes) || fallbackCardio.durationMinutes)),
+          intensity: rawCardio.intensity || fallbackCardio.intensity,
+          when: rawCardio.when || 'Pós-treino',
+          howTo: rawCardio.howTo || fallbackCardio.howTo
+        }
+      : fallbackCardio;
+
+    return {
+      id: day.id || `day-${idx + 1}`,
+      dayLabel: day.dayLabel || `Treino ${String.fromCharCode(65 + idx)}`,
+      focus,
+      exercises: (day.exercises ?? []).map((ex) => hydrateExercise(ex, profile)),
+      cardio
+    };
+  });
 
   return {
     createdAt: new Date().toISOString(),

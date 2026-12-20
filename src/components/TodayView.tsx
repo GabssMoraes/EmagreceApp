@@ -5,12 +5,13 @@ import {
   ChevronRight,
   Clock,
   Flame,
+  Footprints,
   Play,
   RefreshCw,
   ShieldAlert,
   Sparkles
 } from 'lucide-react';
-import { getLevelById, getNextLevel } from '../engine/trainingEngine';
+import { buildCardioPlanForDay, getLevelById, getNextLevel } from '../engine/trainingEngine';
 import { useAppStore } from '../store/useAppStore';
 import type { PlannedExercise } from '../types';
 import { ExerciseVideoModal } from './ExerciseVideoModal';
@@ -61,6 +62,9 @@ export function TodayView() {
 
   const safeIndex = Math.min(selectedDayIndex, currentPlan.days.length - 1);
   const todayWorkout = currentPlan.days[safeIndex];
+  const todayCardio = todayWorkout
+    ? todayWorkout.cardio ?? buildCardioPlanForDay(profile, todayWorkout.focus, safeIndex)
+    : null;
 
   const motivationText =
     settings?.lastMotivationMessage ||
@@ -256,6 +260,27 @@ export function TodayView() {
                 </button>
               ))}
             </div>
+
+            {todayCardio && (
+              <div className="border-t border-white/10 bg-[#2C2C2E]/35 px-4 py-3.5">
+                <div className="flex items-center justify-between gap-2">
+                  <div className="flex items-center gap-2.5">
+                    <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-[#FF9F0A]/15 text-[#FF9F0A]">
+                      <Footprints className="h-4 w-4" />
+                    </div>
+                    <div>
+                      <p className="text-[14px] font-semibold text-white">
+                        {todayCardio.exercise} · {todayCardio.durationMinutes} min
+                      </p>
+                      <p className="text-xs text-[#FF9F0A]">
+                        {todayCardio.when} · {todayCardio.intensity}
+                      </p>
+                    </div>
+                  </div>
+                </div>
+                <p className="mt-2 text-xs leading-relaxed text-[#8E8E93]">{todayCardio.howTo}</p>
+              </div>
+            )}
 
             <div className="p-4 pt-3">
               <button
