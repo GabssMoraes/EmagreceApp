@@ -3,6 +3,7 @@ import {
   AlertTriangle,
   ArrowLeft,
   ArrowRight,
+  BellPlus,
   CalendarClock,
   Check,
   CheckCircle2,
@@ -23,6 +24,7 @@ import {
 } from '../engine/trainingEngine';
 import { useAppStore } from '../store/useAppStore';
 import type { LoggedSet, PlannedExercise } from '../types';
+import { downloadWorkoutReminderIcs } from '../utils/calendarReminder';
 import { ExerciseVideoModal } from './ExerciseVideoModal';
 import { RestTimerBanner, primeRestTimerAudio } from './RestTimerBanner';
 
@@ -158,8 +160,19 @@ export function ActiveWorkoutView() {
         </div>
 
         <button
+          type="button"
+          onClick={() =>
+            downloadWorkoutReminderIcs(guidance, profile?.minutesPerWorkout ?? 60)
+          }
+          className="mt-4 flex min-h-12 w-full items-center justify-center gap-2 rounded-full bg-[#0A84FF]/15 text-[15px] font-semibold text-[#0A84FF] active:scale-[0.98]"
+        >
+          <BellPlus className="h-4 w-4" />
+          Lembrar no Calendário do iPhone
+        </button>
+
+        <button
           onClick={dismissWorkoutSummary}
-          className="mt-6 w-full rounded-full bg-[#30D158] py-4 text-[17px] font-semibold text-black active:scale-95"
+          className="mt-3 w-full rounded-full bg-[#30D158] py-4 text-[17px] font-semibold text-black active:scale-95"
         >
           Voltar para Hoje
         </button>

@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import {
   AlertTriangle,
+  BellPlus,
   CalendarClock,
   ChevronRight,
   Clock,
@@ -14,6 +15,7 @@ import {
 import { buildCardioPlanForDay, getLevelById, getNextLevel } from '../engine/trainingEngine';
 import { useAppStore } from '../store/useAppStore';
 import type { PlannedExercise } from '../types';
+import { downloadWorkoutReminderIcs } from '../utils/calendarReminder';
 import { ExerciseVideoModal } from './ExerciseVideoModal';
 
 function formatTodayLabel() {
@@ -188,25 +190,41 @@ export function TodayView() {
 
         {/* Segmented Control iOS */}
         {profile.nextWorkoutGuidance && !isWarning && (
-          <div className="grid grid-cols-2 gap-2.5">
-            <div className="ios-card px-3.5 py-3">
-              <p className="flex items-center gap-1 text-[11px] font-semibold uppercase tracking-wider text-[#30D158]">
-                <CalendarClock className="h-3.5 w-3.5" />
-                Ideal
-              </p>
-              <p className="mt-1 text-[13px] font-semibold leading-snug text-white">
-                {profile.nextWorkoutGuidance.recommendedLabel}
-              </p>
+          <div className="space-y-2">
+            <div className="grid grid-cols-2 gap-2.5">
+              <div className="ios-card px-3.5 py-3">
+                <p className="flex items-center gap-1 text-[11px] font-semibold uppercase tracking-wider text-[#30D158]">
+                  <CalendarClock className="h-3.5 w-3.5" />
+                  Ideal
+                </p>
+                <p className="mt-1 text-[13px] font-semibold leading-snug text-white">
+                  {profile.nextWorkoutGuidance.recommendedLabel}
+                </p>
+              </div>
+              <div className="ios-card px-3.5 py-3">
+                <p className="flex items-center gap-1 text-[11px] font-semibold uppercase tracking-wider text-[#FF9F0A]">
+                  <Clock className="h-3.5 w-3.5" />
+                  Prazo limite
+                </p>
+                <p className="mt-1 text-[13px] font-semibold leading-snug text-[#FFD60A]">
+                  {profile.nextWorkoutGuidance.deadlineLabel}
+                </p>
+              </div>
             </div>
-            <div className="ios-card px-3.5 py-3">
-              <p className="flex items-center gap-1 text-[11px] font-semibold uppercase tracking-wider text-[#FF9F0A]">
-                <Clock className="h-3.5 w-3.5" />
-                Prazo limite
-              </p>
-              <p className="mt-1 text-[13px] font-semibold leading-snug text-[#FFD60A]">
-                {profile.nextWorkoutGuidance.deadlineLabel}
-              </p>
-            </div>
+            <button
+              type="button"
+              onClick={() =>
+                profile.nextWorkoutGuidance &&
+                downloadWorkoutReminderIcs(
+                  profile.nextWorkoutGuidance,
+                  profile.minutesPerWorkout
+                )
+              }
+              className="flex min-h-11 w-full items-center justify-center gap-2 rounded-2xl bg-[#0A84FF]/15 text-[14px] font-semibold text-[#0A84FF] active:scale-[0.98]"
+            >
+              <BellPlus className="h-4 w-4" />
+              Ativar alarme no Calendário do iPhone
+            </button>
           </div>
         )}
 

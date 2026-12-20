@@ -1,10 +1,13 @@
-import { useState } from 'react';
-import { Footprints, Play, RefreshCw, Repeat, Sparkles } from 'lucide-react';
+import { useEffect, useState } from 'react';
+import { createPortal } from 'react-dom';
+import { Footprints, Play, RefreshCw, Repeat, Sparkles, X } from 'lucide-react';
 import { buildCardioPlanForDay } from '../engine/trainingEngine';
 import { useAppStore } from '../store/useAppStore';
 import type { PlannedExercise } from '../types';
 import { ExerciseVideoModal } from './ExerciseVideoModal';
 import { NutritionDocCard } from './NutritionDocCard';
+
+const SWAP_REASONS = ['Máquina ocupada', 'Senti dor', 'Quero variar'];
 
 export function PlanView() {
   const profile = useAppStore((s) => s.profile);
@@ -16,6 +19,24 @@ export function PlanView() {
 
   const [selectedDayIdx, setSelectedDayIdx] = useState(0);
   const [videoExercise, setVideoExercise] = useState<PlannedExercise | null>(null);
+  const [swapTarget, setSwapTarget] = useState<{
+    dayId: string;
+    idx: number;
+    name: string;
+  } | null>(null);
+  const [customReason, setCustomReason] = useState('');
+
+  useEffect(() => {
+    if (!swapTarget) return;
+    const prev = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    const onKey = (e: KeyboardEvent) => e.key === 'Escape' && setSwapTarget(null);
+    window.addEventListener('keydown', onKey);
+    return () => {
+      document.body.style.overflow = prev;
+      window.removeEventListener('keydown', onKey);
+    };
+  }, [swapTarget]);
 
   if (!currentPlan) return null;
 
@@ -27,13 +48,12 @@ export function PlanView() {
       ? selectedDay.cardio ?? buildCardioPlanForDay(profile, selectedDay.focus, safeIdx)
       : null;
 
-  const handleSwap = async (dayId: string, idx: number, name: string) => {
-    const reason = window.prompt(
-      `Por que quer trocar "${name}"? (ex: máquina ocupada, desconforto)`,
-      'Máquina ocupada'
-    );
-    if (reason === null) return;
-    await swapExerciseInPlan(dayId, idx, reason);
+  const confirmSwap = async (reason: string) => {
+    if (!swapTarget) return;
+    const target = swapTarget;
+    setSwapTarget(null);
+    setCustomReason('');
+    await swapExerciseInPlan(target.dayId, target.idx, reason.trim() || 'Máquina ocupada');
   };
 
   return (
@@ -53,15 +73,15 @@ export function PlanView() {
         <button
           onClick={() => regenerateWeeklyPlan(true)}
           disabled={aiBusy || !hasApiKey}
-          className="flex flex-1 items-center justify-center gap-2 rounded-full bg-[#30D158] py-3.5 text-sm font-semibold text-black active:scale-[0.98] disabled:opacity-40"
+          className="flex min-h-11 flex-1 items-center justify-center gap-2 rounded-full bg-[#30D158] py-3 text-[15px] font-semibold text-black active:scale-[0.98] disabled:opacity-40"
         >
           <Sparkles className={`h-4 w-4 ${aiBusy ? 'animate-spin' : ''}`} />
-          {aiBusy ? 'Gerando...' : 'Gerar com Gemini'}
+          {aiBusy ? 'Gerando…' : 'Gerar com IA'}
         </button>
         <button
           onClick={() => regenerateWeeklyPlan(false)}
           disabled={aiBusy}
-          className="flex items-center justify-center gap-1.5 rounded-full bg-[#1C1C1E] px-4 py-3.5 text-sm font-semibold text-white active:scale-[0.98]"
+          className="flex min-h-11 items-center justify-center gap-1.5 rounded-full bg-[#1C1C1E] px-4 py-3 text-[15px] font-semibold text-white active:scale-[0.98] disabled:opacity-40"
         >
           <RefreshCw className="h-4 w-4 text-[#8E8E93]" />
           Offline
@@ -69,9 +89,8 @@ export function PlanView() {
       </div>
 
       {!hasApiKey && (
-        <p className="rounded-2xl bg-[#1C1C1E] p-3.5 text-xs leading-relaxed text-[#8E8E93]">
-          Adicione sua chave Gemini na aba <strong className="text-white">Ajustes</strong> para
-          montar treinos personalizados com a IA.
+        <p className="rounded-2xl bg-[#1C1C1E] px-4 py-3 text-[13px] text-[#8E8E93]">
+          Adicione sua chave Gemini em <strong className="text-white">Ajustes</strong> para gerar planos com IA.
         </p>
       )}
 
@@ -102,27 +121,35 @@ export function PlanView() {
               {selectedDay.exercises.map((ex, idx) => (
                 <div
                   key={`${ex.exerciseId}-${idx}`}
-                  className="flex items-center justify-between gap-3 px-4 py-3.5"
+                  className="flex items-center justify-between gap-2 py-2.5 pl-4 pr-2.5"
                 >
-                  <div className="min-w-0">
+                  <button
+                    type="button"
+                    onClick={() => setVideoExercise(ex)}
+                    className="min-w-0 flex-1 text-left active:opacity-70"
+                  >
                     <p className="truncate text-[15px] font-semibold text-white">{ex.name}</p>
-                    <p className="text-xs text-[#8E8E93]">
-                      {ex.sets} séries • {ex.repMin}–{ex.repMax} reps • {ex.restSeconds}s
+                    <p className="text-[13px] tabular-nums text-[#8E8E93]">
+                      {ex.sets} × {ex.repMin}–{ex.repMax} · {ex.restSeconds}s
                     </p>
-                  </div>
-                  <div className="flex shrink-0 items-center gap-1.5">
+                  </button>
+                  <div className="flex shrink-0 items-center gap-1">
                     <button
+                      type="button"
                       onClick={() => setVideoExercise(ex)}
-                      className="flex h-9 w-9 items-center justify-center rounded-full bg-[#0A84FF]/15 text-[#0A84FF] active:scale-90"
-                      title="Ver vídeo e como fazer"
+                      className="flex h-11 w-11 items-center justify-center rounded-full bg-[#0A84FF]/15 text-[#0A84FF] active:scale-90"
+                      aria-label={`Ver vídeo de ${ex.name}`}
                     >
                       <Play className="h-4 w-4 fill-current" />
                     </button>
                     <button
-                      onClick={() => handleSwap(selectedDay.id, idx, ex.name)}
+                      type="button"
+                      onClick={() =>
+                        setSwapTarget({ dayId: selectedDay.id, idx, name: ex.name })
+                      }
                       disabled={aiBusy}
-                      className="flex h-9 w-9 items-center justify-center rounded-full bg-[#2C2C2E] text-[#8E8E93] active:scale-90 disabled:opacity-40"
-                      title="Trocar exercício"
+                      className="flex h-11 w-11 items-center justify-center rounded-full bg-[#2C2C2E] text-[#8E8E93] active:scale-90 disabled:opacity-40"
+                      aria-label={`Trocar ${ex.name}`}
                     >
                       <Repeat className="h-4 w-4" />
                     </button>
@@ -162,6 +189,79 @@ export function PlanView() {
           onClose={() => setVideoExercise(null)}
         />
       )}
+
+      {swapTarget &&
+        createPortal(
+          <div
+            className="animate-fade fixed inset-0 z-50 flex items-end justify-center bg-black/70 backdrop-blur-md sm:items-center sm:p-4"
+            onClick={() => setSwapTarget(null)}
+            role="dialog"
+            aria-modal="true"
+          >
+            <div
+              className="animate-sheet w-full max-w-md rounded-t-[28px] bg-[#1C1C1E] px-5 pb-[max(1.5rem,env(safe-area-inset-bottom))] pt-3 sm:rounded-[28px]"
+              onClick={(e) => e.stopPropagation()}
+            >
+              <div className="mx-auto mb-3.5 h-1.5 w-10 rounded-full bg-white/20 sm:hidden" />
+              <div className="mb-4 flex items-start justify-between gap-3">
+                <div className="min-w-0">
+                  <p className="text-xs font-semibold uppercase tracking-wider text-[#30D158]">
+                    Trocar exercício
+                  </p>
+                  <h3 className="truncate text-[20px] font-bold text-white">
+                    {swapTarget.name}
+                  </h3>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setSwapTarget(null)}
+                  className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-[#2C2C2E] text-[#8E8E93] active:scale-90"
+                  aria-label="Fechar"
+                >
+                  <X className="h-4 w-4" />
+                </button>
+              </div>
+
+              <div className="space-y-2">
+                {SWAP_REASONS.map((reason) => (
+                  <button
+                    key={reason}
+                    type="button"
+                    onClick={() => confirmSwap(reason)}
+                    className="flex min-h-12 w-full items-center justify-between rounded-2xl bg-[#2C2C2E] px-4 text-[15px] font-semibold text-white active:scale-[0.98]"
+                  >
+                    <span>{reason}</span>
+                    <Repeat className="h-4 w-4 text-[#8E8E93]" />
+                  </button>
+                ))}
+              </div>
+
+              <div className="mt-3 flex gap-2">
+                <input
+                  type="text"
+                  value={customReason}
+                  onChange={(e) => setCustomReason(e.target.value)}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter' && customReason.trim()) {
+                      void confirmSwap(customReason);
+                    }
+                  }}
+                  placeholder="Outro motivo (opcional)…"
+                  className="min-h-11 flex-1 rounded-2xl bg-[#2C2C2E]/80 px-4 text-[16px] text-white placeholder-[#636366] outline-none focus:ring-2 focus:ring-[#30D158]"
+                />
+                <button
+                  type="button"
+                  disabled={!customReason.trim()}
+                  onClick={() => confirmSwap(customReason)}
+                  className="min-h-11 rounded-2xl bg-[#30D158] px-4 text-[15px] font-semibold text-black active:scale-95 disabled:opacity-35"
+                >
+                  Trocar
+                </button>
+              </div>
+            </div>
+          </div>,
+          document.body
+        )}
     </div>
   );
 }

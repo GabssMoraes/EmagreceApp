@@ -59,23 +59,27 @@ export function OnboardingView() {
   const [goal, setGoal] = useState<FitnessGoal>('fat_loss');
   const [daysPerWeek, setDaysPerWeek] = useState(4);
   const [minutesPerWorkout, setMinutesPerWorkout] = useState(60);
-  const [weightKg, setWeightKg] = useState(80);
-  const [heightCm, setHeightCm] = useState(175);
-  const [age, setAge] = useState(25);
+  const [weightInput, setWeightInput] = useState('80');
+  const [heightInput, setHeightInput] = useState('175');
+  const [ageInput, setAgeInput] = useState('25');
   const [equipment, setEquipment] = useState<EquipmentAccess>('full_gym');
   const [limitations, setLimitations] = useState('');
   const [geminiApiKey, setGeminiApiKey] = useState('');
 
   const handleFinish = async () => {
+    const parsedWeight = Math.min(250, Math.max(35, Number(weightInput.replace(',', '.')) || 80));
+    const parsedHeight = Math.min(230, Math.max(120, Number(heightInput) || 175));
+    const parsedAge = Math.min(99, Math.max(14, Number(ageInput) || 25));
+
     await saveOnboarding(
       {
         name: name.trim() || 'Atleta',
         goal,
         daysPerWeek,
         minutesPerWorkout,
-        weightKg,
-        heightCm,
-        age,
+        weightKg: parsedWeight,
+        heightCm: parsedHeight,
+        age: parsedAge,
         equipment,
         limitations: limitations.trim()
       },
@@ -84,21 +88,21 @@ export function OnboardingView() {
   };
 
   return (
-    <div className="flex min-h-screen flex-col bg-black px-5 py-6 pt-safe pb-safe">
+    <div className="px-safe pt-safe pb-safe flex min-h-dvh flex-col bg-black py-6">
       <div className="mx-auto flex w-full max-w-md flex-1 flex-col">
         {/* Barra de progresso superior estilo iOS */}
-        <div className="mb-8 flex items-center gap-3">
+        <div className="mb-7 flex items-center gap-3">
           {step > 1 ? (
             <button
               type="button"
               onClick={() => setStep((s) => s - 1)}
-              className="flex h-9 w-9 items-center justify-center rounded-full bg-[#1C1C1E] text-white active:scale-95"
+              className="flex h-11 w-11 items-center justify-center rounded-full bg-[#1C1C1E] text-white active:scale-95"
               aria-label="Voltar"
             >
               <ArrowLeft className="h-5 w-5" />
             </button>
           ) : (
-            <div className="h-9 w-9" />
+            <div className="h-11 w-11" />
           )}
           <div className="flex flex-1 gap-1.5">
             {[1, 2, 3].map((s) => (
@@ -117,13 +121,13 @@ export function OnboardingView() {
 
         {/* Passo 1: Nome e Objetivo */}
         {step === 1 && (
-          <div className="flex-1 space-y-6">
+          <div className="animate-in flex-1 space-y-6">
             <div>
               <h1 className="text-[32px] font-bold leading-tight tracking-tight text-white">
-                Vamos montar seu treino.
+                Seu objetivo
               </h1>
-              <p className="mt-2 text-[15px] text-[#8E8E93]">
-                Comece nos contando seu nome e o que você quer alcançar.
+              <p className="mt-1.5 text-[15px] text-[#8E8E93]">
+                Montamos seu plano em menos de 1 minuto.
               </p>
             </div>
 
@@ -185,19 +189,19 @@ export function OnboardingView() {
 
         {/* Passo 2: Rotina e Medidas */}
         {step === 2 && (
-          <div className="flex-1 space-y-6">
+          <div className="animate-in flex-1 space-y-5">
             <div>
               <h1 className="text-[32px] font-bold leading-tight tracking-tight text-white">
-                Sua rotina.
+                Sua rotina
               </h1>
-              <p className="mt-2 text-[15px] text-[#8E8E93]">
-                Ajustamos o volume e os exercícios para caber no seu dia.
+              <p className="mt-1.5 text-[15px] text-[#8E8E93]">
+                Ajustamos volume e exercícios pro seu ritmo.
               </p>
             </div>
 
             <div>
               <label className="mb-2 block text-xs font-semibold uppercase tracking-wider text-[#8E8E93]">
-                Quantos dias por semana?
+                Dias por semana
               </label>
               <div className="grid grid-cols-5 gap-2">
                 {[2, 3, 4, 5, 6].map((d) => (
@@ -205,7 +209,7 @@ export function OnboardingView() {
                     key={d}
                     type="button"
                     onClick={() => setDaysPerWeek(d)}
-                    className={`rounded-2xl py-3.5 text-center text-base font-bold transition active:scale-95 ${
+                    className={`min-h-12 rounded-2xl text-center text-base font-bold transition active:scale-95 ${
                       daysPerWeek === d
                         ? 'bg-[#30D158] text-black'
                         : 'bg-[#1C1C1E] text-white'
@@ -217,38 +221,53 @@ export function OnboardingView() {
               </div>
             </div>
 
-            <div className="ios-card ios-grouped-divider overflow-hidden">
-              <div className="flex items-center justify-between px-4 py-3.5">
-                <span className="text-[15px] text-white">Tempo por treino</span>
-                <select
-                  value={minutesPerWorkout}
-                  onChange={(e) => setMinutesPerWorkout(Number(e.target.value))}
-                  className="bg-transparent text-right text-[15px] font-semibold text-[#30D158] outline-none"
-                >
-                  {[35, 45, 60, 75, 90].map((m) => (
-                    <option key={m} value={m} className="bg-[#1C1C1E] text-white">
-                      {m} min
-                    </option>
-                  ))}
-                </select>
+            <div>
+              <label className="mb-2 block text-xs font-semibold uppercase tracking-wider text-[#8E8E93]">
+                Tempo por treino
+              </label>
+              <div className="grid grid-cols-4 gap-2">
+                {[45, 60, 75, 90].map((m) => (
+                  <button
+                    key={m}
+                    type="button"
+                    onClick={() => setMinutesPerWorkout(m)}
+                    className={`min-h-11 rounded-2xl text-center text-sm font-semibold transition active:scale-95 ${
+                      minutesPerWorkout === m
+                        ? 'bg-white text-black'
+                        : 'bg-[#1C1C1E] text-[#EBEBF5]/80'
+                    }`}
+                  >
+                    {m} min
+                  </button>
+                ))}
               </div>
-              <div className="flex items-center justify-between px-4 py-3.5">
-                <span className="text-[15px] text-white">Onde treina</span>
-                <select
-                  value={equipment}
-                  onChange={(e) => setEquipment(e.target.value as EquipmentAccess)}
-                  className="bg-transparent text-right text-[15px] font-semibold text-[#30D158] outline-none"
-                >
-                  <option value="full_gym" className="bg-[#1C1C1E] text-white">
-                    Academia completa
-                  </option>
-                  <option value="home_dumbbells" className="bg-[#1C1C1E] text-white">
-                    Casa (halteres)
-                  </option>
-                  <option value="bodyweight" className="bg-[#1C1C1E] text-white">
-                    Peso do corpo
-                  </option>
-                </select>
+            </div>
+
+            <div>
+              <label className="mb-2 block text-xs font-semibold uppercase tracking-wider text-[#8E8E93]">
+                Onde treina
+              </label>
+              <div className="grid grid-cols-3 gap-2">
+                {(
+                  [
+                    { value: 'full_gym', label: 'Academia' },
+                    { value: 'home_dumbbells', label: 'Halteres' },
+                    { value: 'bodyweight', label: 'Sem peso' }
+                  ] as const
+                ).map((opt) => (
+                  <button
+                    key={opt.value}
+                    type="button"
+                    onClick={() => setEquipment(opt.value)}
+                    className={`min-h-11 rounded-2xl text-center text-sm font-semibold transition active:scale-95 ${
+                      equipment === opt.value
+                        ? 'bg-white text-black'
+                        : 'bg-[#1C1C1E] text-[#EBEBF5]/80'
+                    }`}
+                  >
+                    {opt.label}
+                  </button>
+                ))}
               </div>
             </div>
 
@@ -256,42 +275,45 @@ export function OnboardingView() {
               <div className="rounded-2xl bg-[#1C1C1E] p-3">
                 <label className="block text-[11px] font-medium text-[#8E8E93]">Peso (kg)</label>
                 <input
-                  type="number"
-                  value={weightKg}
-                  onChange={(e) => setWeightKg(Number(e.target.value))}
-                  className="mt-1 w-full bg-transparent text-xl font-bold text-white outline-none"
+                  type="text"
+                  inputMode="decimal"
+                  value={weightInput}
+                  onChange={(e) => setWeightInput(e.target.value.replace(/[^\d.,]/g, ''))}
+                  className="mt-1 w-full bg-transparent text-xl font-bold tabular-nums text-white outline-none"
                 />
               </div>
               <div className="rounded-2xl bg-[#1C1C1E] p-3">
                 <label className="block text-[11px] font-medium text-[#8E8E93]">Altura (cm)</label>
                 <input
-                  type="number"
-                  value={heightCm}
-                  onChange={(e) => setHeightCm(Number(e.target.value))}
-                  className="mt-1 w-full bg-transparent text-xl font-bold text-white outline-none"
+                  type="text"
+                  inputMode="numeric"
+                  value={heightInput}
+                  onChange={(e) => setHeightInput(e.target.value.replace(/\D/g, ''))}
+                  className="mt-1 w-full bg-transparent text-xl font-bold tabular-nums text-white outline-none"
                 />
               </div>
               <div className="rounded-2xl bg-[#1C1C1E] p-3">
                 <label className="block text-[11px] font-medium text-[#8E8E93]">Idade</label>
                 <input
-                  type="number"
-                  value={age}
-                  onChange={(e) => setAge(Number(e.target.value))}
-                  className="mt-1 w-full bg-transparent text-xl font-bold text-white outline-none"
+                  type="text"
+                  inputMode="numeric"
+                  value={ageInput}
+                  onChange={(e) => setAgeInput(e.target.value.replace(/\D/g, ''))}
+                  className="mt-1 w-full bg-transparent text-xl font-bold tabular-nums text-white outline-none"
                 />
               </div>
             </div>
 
             <div>
               <label className="mb-2 block text-xs font-semibold uppercase tracking-wider text-[#8E8E93]">
-                Alguma dor ou lesão? (opcional)
+                Dor ou lesão (opcional)
               </label>
               <input
                 type="text"
                 value={limitations}
                 onChange={(e) => setLimitations(e.target.value)}
-                placeholder="Ex: joelho sensível, ombro direito..."
-                className="w-full rounded-2xl bg-[#1C1C1E] px-4 py-3.5 text-sm text-white placeholder-[#636366] outline-none ring-1 ring-white/5 focus:ring-2 focus:ring-[#30D158]"
+                placeholder="Ex: joelho sensível, ombro…"
+                className="w-full rounded-2xl bg-[#1C1C1E] px-4 py-3.5 text-[16px] text-white placeholder-[#636366] outline-none ring-1 ring-white/5 focus:ring-2 focus:ring-[#30D158]"
               />
             </div>
           </div>
@@ -299,17 +321,16 @@ export function OnboardingView() {
 
         {/* Passo 3: Chave Gemini */}
         {step === 3 && (
-          <div className="flex-1 space-y-6">
+          <div className="animate-in flex-1 space-y-6">
             <div>
               <div className="mb-4 flex h-14 w-14 items-center justify-center rounded-2xl bg-[#30D158]/15 text-[#30D158]">
                 <KeyRound className="h-7 w-7" />
               </div>
               <h1 className="text-[32px] font-bold leading-tight tracking-tight text-white">
-                Conecte sua IA Gemini.
+                IA Gemini (opcional)
               </h1>
               <p className="mt-2 text-[15px] leading-relaxed text-[#8E8E93]">
-                Sua chave fica salva apenas no seu iPhone. Você também pode pular agora e colocar
-                depois em Ajustes.
+                Fica salva só no seu iPhone. Você pode pular agora e adicionar depois em Ajustes.
               </p>
             </div>
 
@@ -352,7 +373,11 @@ export function OnboardingView() {
               className="flex w-full items-center justify-center gap-2 rounded-full bg-[#30D158] py-4 text-[17px] font-semibold text-black transition active:scale-[0.98] disabled:opacity-50"
             >
               <Sparkles className="h-5 w-5" />
-              {loading ? 'Criando seu plano...' : 'Começar Treinos'}
+              {loading
+                ? 'Criando seu plano…'
+                : geminiApiKey.trim()
+                  ? 'Criar plano com IA'
+                  : 'Começar sem IA'}
             </button>
           )}
         </div>

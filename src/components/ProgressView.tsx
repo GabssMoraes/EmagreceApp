@@ -7,8 +7,13 @@ import {
   XAxis,
   YAxis
 } from 'recharts';
-import { LEVELS, getLevelById } from '../engine/trainingEngine';
+import { LEVELS, getLevelById, getNextLevel } from '../engine/trainingEngine';
 import { useAppStore } from '../store/useAppStore';
+
+function formatShortDate(isoDate: string) {
+  const [, month, day] = isoDate.split('-');
+  return day && month ? `${day}/${month}` : isoDate;
+}
 
 export function ProgressView() {
   const profile = useAppStore((s) => s.profile);
@@ -17,12 +22,19 @@ export function ProgressView() {
   if (!profile) return null;
 
   const currentLevel = getLevelById(profile.levelId);
+  const nextLevel = getNextLevel(profile.levelId);
+  const xpPct = nextLevel
+    ? Math.min(
+        100,
+        Math.max(4, Math.round(((profile.xp - currentLevel.minXp) / (nextLevel.minXp - currentLevel.minXp)) * 100))
+      )
+    : 100;
 
   const chartData = [...sessions]
     .slice(0, 12)
     .reverse()
     .map((s) => ({
-      date: s.date.slice(5),
+      date: formatShortDate(s.date),
       volume: s.totalVolumeKg
     }));
 
@@ -64,18 +76,34 @@ export function ProgressView() {
       <div className="grid grid-cols-3 gap-2.5">
         <div className="ios-card p-3.5">
           <Trophy className="h-4 w-4 text-[#30D158]" />
-          <p className="mt-2 text-2xl font-bold text-white">{sessions.length}</p>
+          <p className="mt-2 text-2xl font-bold tabular-nums text-white">{sessions.length}</p>
           <p className="text-[11px] text-[#8E8E93]">Treinos</p>
         </div>
         <div className="ios-card p-3.5">
           <Flame className="h-4 w-4 text-[#FF9F0A]" />
-          <p className="mt-2 text-2xl font-bold text-white">{profile.streakDays}d</p>
+          <p className="mt-2 text-2xl font-bold tabular-nums text-white">{profile.streakDays}d</p>
           <p className="text-[11px] text-[#8E8E93]">Sequência</p>
         </div>
         <div className="ios-card p-3.5">
           <TrendingUp className="h-4 w-4 text-[#0A84FF]" />
-          <p className="mt-2 text-2xl font-bold text-white">{profile.xp}</p>
-          <p className="text-[11px] text-[#8E8E93]">XP Total</p>
+          <p className="mt-2 text-2xl font-bold tabular-nums text-white">{profile.xp}</p>
+          <p className="text-[11px] text-[#8E8E93]">XP</p>
+        </div>
+      </div>
+
+      {/* Nível atual em 2 segundos */}
+      <div className="ios-card p-4">
+        <div className="flex items-baseline justify-between gap-2">
+          <p className="text-[17px] font-bold text-white">{currentLevel.label}</p>
+          <span className="text-xs font-semibold tabular-nums text-[#30D158]">
+            {nextLevel ? `faltam ${Math.max(0, nextLevel.minXp - profile.xp)} XP` : 'Nível máximo'}
+          </span>
+        </div>
+        <div className="mt-2.5 h-2 overflow-hidden rounded-full bg-white/10">
+          <div
+            className="h-full rounded-full bg-[#30D158] transition-all"
+            style={{ width: `${xpPct}%` }}
+          />
         </div>
       </div>
 
@@ -152,10 +180,14 @@ export function ProgressView() {
                         </span>
                       )}
                     </p>
-                    <p className="text-xs text-[#8E8E93]">{lvl.description}</p>
+                    {isCurrent && (
+                      <p className="mt-0.5 text-xs text-[#8E8E93]">{lvl.description}</p>
+                    )}
                   </div>
                 </div>
-                <span className="shrink-0 text-xs font-medium text-[#8E8E93]">{lvl.minXp} XP</span>
+                <span className="shrink-0 text-xs font-medium tabular-nums text-[#8E8E93]">
+                  {lvl.minXp} XP
+                </span>
               </div>
             );
           })}
@@ -193,15 +225,15 @@ export function ProgressView() {
             {sessions.slice(0, 8).map((s) => (
               <div
                 key={s.id}
-                className="flex items-center justify-between px-4 py-3.5"
+                className="flex items-center justify-between gap-3 px-4 py-3.5"
               >
-                <div>
-                  <p className="text-[15px] font-semibold text-white">{s.dayLabel}</p>
-                  <p className="text-xs text-[#8E8E93]">
-                    {s.date} • {s.focus}
+                <div className="min-w-0">
+                  <p className="truncate text-[15px] font-semibold text-white">{s.dayLabel}</p>
+                  <p className="truncate text-xs text-[#8E8E93]">
+                    {formatShortDate(s.date)} · {s.focus}
                   </p>
                 </div>
-                <div className="text-right">
+                <div className="shrink-0 text-right tabular-nums">
                   <p className="text-sm font-semibold text-[#30D158]">+{s.xpEarned} XP</p>
                   <p className="text-xs text-[#8E8E93]">{s.totalVolumeKg} kg</p>
                 </div>

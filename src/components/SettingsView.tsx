@@ -1,5 +1,5 @@
 import { useRef, useState } from 'react';
-import { Download, ExternalLink, Save, Upload } from 'lucide-react';
+import { Check, Download, ExternalLink, Eye, EyeOff, Save, Upload } from 'lucide-react';
 import { exportBackupJson, importBackupJson } from '../db/database';
 import { useAppStore } from '../store/useAppStore';
 import type { FitnessGoal } from '../types';
@@ -30,6 +30,7 @@ export function SettingsView() {
   const [regressTwoDays, setRegressTwoDays] = useState(
     profile?.inactivityRules.regressTwoDays ?? 28
   );
+  const [showKey, setShowKey] = useState(false);
   const [savedMsg, setSavedMsg] = useState('');
   const fileInputRef = useRef<HTMLInputElement | null>(null);
 
@@ -37,6 +38,13 @@ export function SettingsView() {
 
   const handleSave = async (e: React.FormEvent) => {
     e.preventDefault();
+    const safeWarn = Math.max(3, warningDays || 7);
+    const safeReg1 = Math.max(safeWarn + 1, regressOneDays || 14);
+    const safeReg2 = Math.max(safeReg1 + 1, regressTwoDays || 28);
+    setWarningDays(safeWarn);
+    setRegressOneDays(safeReg1);
+    setRegressTwoDays(safeReg2);
+
     await updateSettings({
       geminiApiKey: apiKey.trim(),
       geminiModel: model
@@ -46,14 +54,14 @@ export function SettingsView() {
       daysPerWeek,
       limitations: limitations.trim(),
       inactivityRules: {
-        reminderDays: Math.max(2, Math.min(warningDays - 1, 4)),
-        warningDays,
-        regressOneDays: Math.max(warningDays + 1, regressOneDays),
-        regressTwoDays: Math.max(regressOneDays + 1, regressTwoDays)
+        reminderDays: Math.max(2, Math.min(safeWarn - 1, 4)),
+        warningDays: safeWarn,
+        regressOneDays: safeReg1,
+        regressTwoDays: safeReg2
       }
     });
-    setSavedMsg('Alterações salvas!');
-    setTimeout(() => setSavedMsg(''), 2500);
+    setSavedMsg('Salvo!');
+    setTimeout(() => setSavedMsg(''), 2200);
   };
 
   const handleExport = async () => {
@@ -69,12 +77,15 @@ export function SettingsView() {
 
   const handleImport = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
+    e.target.value = '';
     if (!file) return;
+    if (!window.confirm('Restaurar backup substitui seus dados atuais. Continuar?')) return;
     try {
       const text = await file.text();
       await importBackupJson(text);
       await bootstrap();
       setSavedMsg('Backup restaurado!');
+      setTimeout(() => setSavedMsg(''), 2500);
     } catch (err) {
       alert(err instanceof Error ? err.message : 'Erro ao importar backup.');
     }
@@ -107,13 +118,23 @@ export function SettingsView() {
         <div className="ios-card ios-grouped-divider overflow-hidden">
           <div className="px-4 py-3.5">
             <label className="block text-xs text-[#8E8E93]">Chave de API (salva só no iPhone)</label>
-            <input
-              type="password"
-              value={apiKey}
-              onChange={(e) => setApiKey(e.target.value)}
-              placeholder="Cole sua chave AIza..."
-              className="mt-1 w-full bg-transparent text-[15px] text-white placeholder-[#636366] outline-none"
-            />
+            <div className="mt-1 flex items-center gap-2">
+              <input
+                type={showKey ? 'text' : 'password'}
+                value={apiKey}
+                onChange={(e) => setApiKey(e.target.value)}
+                placeholder="Cole sua chave AIza…"
+                className="w-full bg-transparent text-[16px] text-white placeholder-[#636366] outline-none"
+              />
+              <button
+                type="button"
+                onClick={() => setShowKey((v) => !v)}
+                aria-label={showKey ? 'Ocultar chave' : 'Mostrar chave'}
+                className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-[#8E8E93] active:bg-white/10"
+              >
+                {showKey ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
+              </button>
+            </div>
           </div>
           <div className="flex items-center justify-between gap-2 px-4 py-3.5">
             <span className="text-[15px] text-white">Modelo</span>
@@ -224,18 +245,14 @@ export function SettingsView() {
         </div>
       </div>
 
-      {savedMsg && (
-        <p className="rounded-2xl bg-[#30D158]/15 py-3 text-center text-sm font-semibold text-[#30D158]">
-          {savedMsg}
-        </p>
-      )}
-
       <button
         type="submit"
-        className="flex w-full items-center justify-center gap-2 rounded-full bg-[#30D158] py-4 text-[16px] font-semibold text-black active:scale-[0.98]"
+        className={`flex min-h-12 w-full items-center justify-center gap-2 rounded-full py-3.5 text-[16px] font-semibold active:scale-[0.98] ${
+          savedMsg ? 'bg-[#30D158]/20 text-[#30D158]' : 'bg-[#30D158] text-black'
+        }`}
       >
-        <Save className="h-4 w-4" />
-        Salvar Ajustes
+        {savedMsg ? <Check className="h-5 w-5" /> : <Save className="h-4 w-4" />}
+        {savedMsg || 'Salvar Ajustes'}
       </button>
 
       {/* Nutricionista */}
@@ -250,7 +267,7 @@ export function SettingsView() {
           <button
             type="button"
             onClick={handleExport}
-            className="flex items-center justify-center gap-2 rounded-2xl bg-[#1C1C1E] py-3.5 text-sm font-semibold text-[#0A84FF] active:scale-95"
+            className="flex min-h-12 items-center justify-center gap-2 rounded-2xl bg-[#1C1C1E] text-[15px] font-semibold text-[#0A84FF] active:scale-95"
           >
             <Download className="h-4 w-4" />
             Exportar
@@ -258,7 +275,7 @@ export function SettingsView() {
           <button
             type="button"
             onClick={() => fileInputRef.current?.click()}
-            className="flex items-center justify-center gap-2 rounded-2xl bg-[#1C1C1E] py-3.5 text-sm font-semibold text-[#0A84FF] active:scale-95"
+            className="flex min-h-12 items-center justify-center gap-2 rounded-2xl bg-[#1C1C1E] text-[15px] font-semibold text-[#0A84FF] active:scale-95"
           >
             <Upload className="h-4 w-4" />
             Importar
