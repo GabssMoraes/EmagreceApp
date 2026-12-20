@@ -1,12 +1,5 @@
 import { useRef, useState } from 'react';
-import {
-  Download,
-  ExternalLink,
-  KeyRound,
-  Save,
-  ShieldAlert,
-  Upload
-} from 'lucide-react';
+import { Download, ExternalLink, Save, Upload } from 'lucide-react';
 import { exportBackupJson, importBackupJson } from '../db/database';
 import { useAppStore } from '../store/useAppStore';
 import type { FitnessGoal } from '../types';
@@ -20,7 +13,11 @@ export function SettingsView() {
   const bootstrap = useAppStore((s) => s.bootstrap);
 
   const [apiKey, setApiKey] = useState(settings?.geminiApiKey ?? '');
-  const [model, setModel] = useState(settings?.geminiModel ?? 'gemini-2.5-flash');
+  const [model, setModel] = useState(
+    !settings?.geminiModel || settings.geminiModel.includes('2.5')
+      ? 'auto'
+      : settings.geminiModel
+  );
   const [goal, setGoal] = useState<FitnessGoal>(profile?.goal ?? 'hypertrophy');
   const [daysPerWeek, setDaysPerWeek] = useState(profile?.daysPerWeek ?? 4);
   const [limitations, setLimitations] = useState(profile?.limitations ?? '');
@@ -55,8 +52,8 @@ export function SettingsView() {
         regressTwoDays: Math.max(regressOneDays + 1, regressTwoDays)
       }
     });
-    setSavedMsg('Configurações salvas no seu aparelho!');
-    setTimeout(() => setSavedMsg(''), 3000);
+    setSavedMsg('Alterações salvas!');
+    setTimeout(() => setSavedMsg(''), 2500);
   };
 
   const handleExport = async () => {
@@ -77,186 +74,194 @@ export function SettingsView() {
       const text = await file.text();
       await importBackupJson(text);
       await bootstrap();
-      setSavedMsg('Backup restaurado com sucesso!');
+      setSavedMsg('Backup restaurado!');
     } catch (err) {
       alert(err instanceof Error ? err.message : 'Erro ao importar backup.');
     }
   };
 
   return (
-    <form onSubmit={handleSave} className="space-y-5 pb-28">
+    <form onSubmit={handleSave} className="space-y-6 pb-28">
       <div>
-        <h1 className="text-2xl font-bold text-white">Ajustes</h1>
-        <p className="text-xs text-zinc-400">
-          Tudo fica salvo localmente no seu iPhone.
-        </p>
+        <h1 className="text-[34px] font-bold leading-none tracking-tight text-white">
+          Ajustes
+        </h1>
       </div>
 
-      {/* API Gemini */}
-      <div className="rounded-3xl border border-zinc-800 bg-zinc-900 p-4 space-y-3">
-        <div className="flex items-center justify-between">
-          <div className="flex items-center gap-2 text-sm font-semibold text-white">
-            <KeyRound className="h-4 w-4 text-emerald-400" />
-            API Gemini
-          </div>
+      {/* Seção IA Gemini — estilo iOS Settings */}
+      <div>
+        <div className="mb-2 flex items-center justify-between px-1">
+          <span className="text-xs font-semibold uppercase tracking-wider text-[#8E8E93]">
+            Inteligência Artificial (Gemini)
+          </span>
           <a
             href="https://aistudio.google.com/apikey"
             target="_blank"
             rel="noopener noreferrer"
-            className="flex items-center gap-1 text-xs text-emerald-400"
+            className="flex items-center gap-1 text-xs font-medium text-[#0A84FF]"
           >
-            Gerar chave
+            Pegar chave
             <ExternalLink className="h-3 w-3" />
           </a>
         </div>
-        <p className="text-xs text-zinc-400">
-          Sua chave nunca é enviada para servidores de terceiros — ela sai direto do seu celular
-          para a API oficial do Google Gemini.
-        </p>
-        <input
-          type="password"
-          value={apiKey}
-          onChange={(e) => setApiKey(e.target.value)}
-          placeholder="Cole sua chave AIza..."
-          className="w-full rounded-xl border border-zinc-700 bg-zinc-950 px-3.5 py-2.5 text-sm text-white outline-none focus:border-emerald-500"
-        />
-        <div>
-          <label className="mb-1 block text-xs text-zinc-400">Modelo</label>
-          <select
-            value={model}
-            onChange={(e) => setModel(e.target.value)}
-            className="w-full rounded-xl border border-zinc-700 bg-zinc-950 px-3 py-2 text-sm text-white outline-none focus:border-emerald-500"
-          >
-            <option value="gemini-2.5-flash">Gemini 2.5 Flash (Recomendado — rápido)</option>
-            <option value="gemini-2.5-pro">Gemini 2.5 Pro (Mais detalhado)</option>
-          </select>
+        <div className="ios-card ios-grouped-divider overflow-hidden">
+          <div className="px-4 py-3.5">
+            <label className="block text-xs text-[#8E8E93]">Chave de API (salva só no iPhone)</label>
+            <input
+              type="password"
+              value={apiKey}
+              onChange={(e) => setApiKey(e.target.value)}
+              placeholder="Cole sua chave AIza..."
+              className="mt-1 w-full bg-transparent text-[15px] text-white placeholder-[#636366] outline-none"
+            />
+          </div>
+          <div className="flex items-center justify-between gap-2 px-4 py-3.5">
+            <span className="text-[15px] text-white">Modelo</span>
+            <select
+              value={model}
+              onChange={(e) => setModel(e.target.value)}
+              className="max-w-[65%] bg-transparent text-right text-[14px] font-medium text-[#30D158] outline-none"
+            >
+              <option value="auto" className="bg-[#1C1C1E] text-white">
+                Automático (Último Flash)
+              </option>
+              <option value="gemini-flash-latest" className="bg-[#1C1C1E] text-white">
+                Gemini Flash Latest
+              </option>
+              <option value="gemini-3.5-flash" className="bg-[#1C1C1E] text-white">
+                Gemini 3.5 Flash
+              </option>
+              <option value="gemini-3.5-flash-lite" className="bg-[#1C1C1E] text-white">
+                Gemini 3.5 Flash Lite
+              </option>
+            </select>
+          </div>
         </div>
       </div>
 
-      {/* Perfil */}
-      <div className="rounded-3xl border border-zinc-800 bg-zinc-900 p-4 space-y-3">
-        <h2 className="text-sm font-semibold text-white">Perfil de Treino</h2>
-        <div className="grid grid-cols-2 gap-3">
-          <div>
-            <label className="mb-1 block text-xs text-zinc-400">Objetivo</label>
+      {/* Seção Perfil */}
+      <div>
+        <p className="mb-2 px-1 text-xs font-semibold uppercase tracking-wider text-[#8E8E93]">
+          Perfil de Treino
+        </p>
+        <div className="ios-card ios-grouped-divider overflow-hidden">
+          <div className="flex items-center justify-between px-4 py-3.5">
+            <span className="text-[15px] text-white">Objetivo</span>
             <select
               value={goal}
               onChange={(e) => setGoal(e.target.value as FitnessGoal)}
-              className="w-full rounded-xl border border-zinc-700 bg-zinc-950 px-3 py-2 text-xs text-white outline-none"
+              className="bg-transparent text-right text-[15px] font-medium text-[#30D158] outline-none"
             >
-              <option value="hypertrophy">Hipertrofia</option>
-              <option value="fat_loss">Emagrecimento</option>
-              <option value="strength">Força</option>
-              <option value="conditioning">Condicionamento</option>
+              <option value="hypertrophy" className="bg-[#1C1C1E] text-white">Hipertrofia</option>
+              <option value="fat_loss" className="bg-[#1C1C1E] text-white">Emagrecimento</option>
+              <option value="strength" className="bg-[#1C1C1E] text-white">Força</option>
+              <option value="conditioning" className="bg-[#1C1C1E] text-white">Condicionamento</option>
             </select>
           </div>
-          <div>
-            <label className="mb-1 block text-xs text-zinc-400">Dias / semana</label>
+          <div className="flex items-center justify-between px-4 py-3.5">
+            <span className="text-[15px] text-white">Dias por semana</span>
             <select
               value={daysPerWeek}
               onChange={(e) => setDaysPerWeek(Number(e.target.value))}
-              className="w-full rounded-xl border border-zinc-700 bg-zinc-950 px-3 py-2 text-xs text-white outline-none"
+              className="bg-transparent text-right text-[15px] font-medium text-[#30D158] outline-none"
             >
               {[2, 3, 4, 5, 6].map((d) => (
-                <option key={d} value={d}>
+                <option key={d} value={d} className="bg-[#1C1C1E] text-white">
                   {d} dias
                 </option>
               ))}
             </select>
           </div>
-        </div>
-        <div>
-          <label className="mb-1 block text-xs text-zinc-400">Lesões / limitações</label>
-          <input
-            type="text"
-            value={limitations}
-            onChange={(e) => setLimitations(e.target.value)}
-            placeholder="Nenhuma"
-            className="w-full rounded-xl border border-zinc-700 bg-zinc-950 px-3 py-2 text-sm text-white outline-none"
-          />
+          <div className="px-4 py-3.5">
+            <label className="block text-xs text-[#8E8E93]">Lesões ou limitações</label>
+            <input
+              type="text"
+              value={limitations}
+              onChange={(e) => setLimitations(e.target.value)}
+              placeholder="Nenhuma"
+              className="mt-1 w-full bg-transparent text-[15px] text-white placeholder-[#636366] outline-none"
+            />
+          </div>
         </div>
       </div>
 
       {/* Regras de Regressão */}
-      <div className="rounded-3xl border border-zinc-800 bg-zinc-900 p-4 space-y-3">
-        <div className="flex items-center gap-2 text-sm font-semibold text-white">
-          <ShieldAlert className="h-4 w-4 text-amber-400" />
-          Regras de Perdas por Inatividade (dias)
-        </div>
-        <div className="grid grid-cols-3 gap-2">
-          <div>
-            <label className="mb-1 block text-[11px] text-zinc-400">Aviso perdas</label>
+      <div>
+        <p className="mb-2 px-1 text-xs font-semibold uppercase tracking-wider text-[#8E8E93]">
+          Regressão por Inatividade (em dias)
+        </p>
+        <div className="ios-card ios-grouped-divider overflow-hidden">
+          <div className="flex items-center justify-between px-4 py-3">
+            <span className="text-[15px] text-white">Aviso de perdas</span>
             <input
               type="number"
               min={3}
               value={warningDays}
               onChange={(e) => setWarningDays(Number(e.target.value))}
-              className="w-full rounded-xl border border-zinc-700 bg-zinc-950 px-3 py-2 text-sm text-white"
+              className="w-16 rounded-lg bg-[#2C2C2E] px-2.5 py-1 text-right text-sm font-semibold text-white outline-none"
             />
           </div>
-          <div>
-            <label className="mb-1 block text-[11px] text-zinc-400">Cai 1 nível</label>
+          <div className="flex items-center justify-between px-4 py-3">
+            <span className="text-[15px] text-white">Cair 1 nível</span>
             <input
               type="number"
               min={5}
               value={regressOneDays}
               onChange={(e) => setRegressOneDays(Number(e.target.value))}
-              className="w-full rounded-xl border border-zinc-700 bg-zinc-950 px-3 py-2 text-sm text-white"
+              className="w-16 rounded-lg bg-[#2C2C2E] px-2.5 py-1 text-right text-sm font-semibold text-white outline-none"
             />
           </div>
-          <div>
-            <label className="mb-1 block text-[11px] text-zinc-400">Cai 2 níveis</label>
+          <div className="flex items-center justify-between px-4 py-3">
+            <span className="text-[15px] text-white">Cair 2 níveis</span>
             <input
               type="number"
               min={10}
               value={regressTwoDays}
               onChange={(e) => setRegressTwoDays(Number(e.target.value))}
-              className="w-full rounded-xl border border-zinc-700 bg-zinc-950 px-3 py-2 text-sm text-white"
+              className="w-16 rounded-lg bg-[#2C2C2E] px-2.5 py-1 text-right text-sm font-semibold text-white outline-none"
             />
           </div>
         </div>
       </div>
 
       {savedMsg && (
-        <p className="rounded-xl bg-emerald-500/15 p-3 text-center text-xs font-semibold text-emerald-300">
+        <p className="rounded-2xl bg-[#30D158]/15 py-3 text-center text-sm font-semibold text-[#30D158]">
           {savedMsg}
         </p>
       )}
 
       <button
         type="submit"
-        className="flex w-full items-center justify-center gap-2 rounded-2xl bg-emerald-500 py-3.5 text-sm font-bold text-zinc-950 active:scale-[0.98]"
+        className="flex w-full items-center justify-center gap-2 rounded-full bg-[#30D158] py-4 text-[16px] font-semibold text-black active:scale-[0.98]"
       >
         <Save className="h-4 w-4" />
-        Salvar Configurações
+        Salvar Ajustes
       </button>
 
-      {/* Documento da Nutricionista */}
+      {/* Nutricionista */}
       <NutritionDocCard />
 
       {/* Backup */}
-      <div className="rounded-3xl border border-zinc-800 bg-zinc-900 p-4 space-y-3">
-        <h2 className="text-sm font-semibold text-white">Backup dos seus dados</h2>
-        <p className="text-xs text-zinc-400">
-          Exporte um arquivo JSON periodicamente para nunca perder seu histórico se trocar de
-          iPhone. (Sua chave Gemini não entra no backup por segurança.)
+      <div>
+        <p className="mb-2 px-1 text-xs font-semibold uppercase tracking-wider text-[#8E8E93]">
+          Backup dos Dados
         </p>
-        <div className="grid grid-cols-2 gap-2">
+        <div className="grid grid-cols-2 gap-2.5">
           <button
             type="button"
             onClick={handleExport}
-            className="flex items-center justify-center gap-1.5 rounded-xl border border-zinc-700 bg-zinc-950 py-2.5 text-xs font-semibold text-zinc-200 active:scale-95"
+            className="flex items-center justify-center gap-2 rounded-2xl bg-[#1C1C1E] py-3.5 text-sm font-semibold text-[#0A84FF] active:scale-95"
           >
-            <Download className="h-4 w-4 text-emerald-400" />
-            Exportar JSON
+            <Download className="h-4 w-4" />
+            Exportar
           </button>
           <button
             type="button"
             onClick={() => fileInputRef.current?.click()}
-            className="flex items-center justify-center gap-1.5 rounded-xl border border-zinc-700 bg-zinc-950 py-2.5 text-xs font-semibold text-zinc-200 active:scale-95"
+            className="flex items-center justify-center gap-2 rounded-2xl bg-[#1C1C1E] py-3.5 text-sm font-semibold text-[#0A84FF] active:scale-95"
           >
-            <Upload className="h-4 w-4 text-emerald-400" />
-            Importar JSON
+            <Upload className="h-4 w-4" />
+            Importar
           </button>
           <input
             ref={fileInputRef}

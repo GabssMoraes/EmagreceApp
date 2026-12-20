@@ -1,25 +1,72 @@
 import { useState } from 'react';
-import { Dumbbell, KeyRound, Sparkles } from 'lucide-react';
+import {
+  ArrowLeft,
+  ArrowRight,
+  Check,
+  Dumbbell,
+  Flame,
+  HeartPulse,
+  KeyRound,
+  Sparkles,
+  Zap
+} from 'lucide-react';
 import { useAppStore } from '../store/useAppStore';
 import type { EquipmentAccess, FitnessGoal } from '../types';
+
+const GOAL_CARDS: {
+  value: FitnessGoal;
+  title: string;
+  subtitle: string;
+  icon: typeof Dumbbell;
+  color: string;
+}[] = [
+  {
+    value: 'hypertrophy',
+    title: 'Ganhar Massa',
+    subtitle: 'Hipertrofia e definição muscular',
+    icon: Dumbbell,
+    color: 'text-[#30D158]'
+  },
+  {
+    value: 'fat_loss',
+    title: 'Emagrecer',
+    subtitle: 'Queimar gordura preservando músculos',
+    icon: Flame,
+    color: 'text-[#FF9F0A]'
+  },
+  {
+    value: 'strength',
+    title: 'Ganhar Força',
+    subtitle: 'Cargas maiores e menos repetições',
+    icon: Zap,
+    color: 'text-[#0A84FF]'
+  },
+  {
+    value: 'conditioning',
+    title: 'Condicionamento',
+    subtitle: 'Mais energia, fôlego e saúde geral',
+    icon: HeartPulse,
+    color: 'text-[#FF375F]'
+  }
+];
 
 export function OnboardingView() {
   const saveOnboarding = useAppStore((s) => s.saveOnboarding);
   const loading = useAppStore((s) => s.loading);
 
+  const [step, setStep] = useState(1);
   const [name, setName] = useState('');
-  const [goal, setGoal] = useState<FitnessGoal>('hypertrophy');
+  const [goal, setGoal] = useState<FitnessGoal>('fat_loss');
   const [daysPerWeek, setDaysPerWeek] = useState(4);
   const [minutesPerWorkout, setMinutesPerWorkout] = useState(60);
-  const [weightKg, setWeightKg] = useState(78);
+  const [weightKg, setWeightKg] = useState(80);
   const [heightCm, setHeightCm] = useState(175);
   const [age, setAge] = useState(25);
   const [equipment, setEquipment] = useState<EquipmentAccess>('full_gym');
   const [limitations, setLimitations] = useState('');
   const [geminiApiKey, setGeminiApiKey] = useState('');
 
-  const handleSubmit = async (e: React.FormEvent) => {
-    e.preventDefault();
+  const handleFinish = async () => {
     await saveOnboarding(
       {
         name: name.trim() || 'Atleta',
@@ -37,186 +84,278 @@ export function OnboardingView() {
   };
 
   return (
-    <div className="min-h-screen bg-zinc-950 px-4 py-8 pt-safe pb-safe">
-      <div className="mx-auto max-w-md">
-        <div className="mb-6 flex items-center gap-3">
-          <div className="flex h-12 w-12 items-center justify-center rounded-2xl bg-emerald-500/15 text-emerald-400">
-            <Dumbbell className="h-6 w-6" />
+    <div className="flex min-h-screen flex-col bg-black px-5 py-6 pt-safe pb-safe">
+      <div className="mx-auto flex w-full max-w-md flex-1 flex-col">
+        {/* Barra de progresso superior estilo iOS */}
+        <div className="mb-8 flex items-center gap-3">
+          {step > 1 ? (
+            <button
+              type="button"
+              onClick={() => setStep((s) => s - 1)}
+              className="flex h-9 w-9 items-center justify-center rounded-full bg-[#1C1C1E] text-white active:scale-95"
+              aria-label="Voltar"
+            >
+              <ArrowLeft className="h-5 w-5" />
+            </button>
+          ) : (
+            <div className="h-9 w-9" />
+          )}
+          <div className="flex flex-1 gap-1.5">
+            {[1, 2, 3].map((s) => (
+              <div
+                key={s}
+                className={`h-1 flex-1 rounded-full transition-colors ${
+                  s <= step ? 'bg-[#30D158]' : 'bg-[#2C2C2E]'
+                }`}
+              />
+            ))}
           </div>
-          <div>
-            <h1 className="text-2xl font-bold text-white">Bem-vindo ao IronAI</h1>
-            <p className="text-sm text-zinc-400">
-              Vamos configurar seu plano de musculação do zero ao avançado.
-            </p>
-          </div>
+          <span className="w-9 text-right text-xs font-medium text-[#8E8E93]">
+            {step}/3
+          </span>
         </div>
 
-        <form onSubmit={handleSubmit} className="space-y-5">
-          <div className="rounded-2xl border border-zinc-800 bg-zinc-900 p-4 space-y-4">
+        {/* Passo 1: Nome e Objetivo */}
+        {step === 1 && (
+          <div className="flex-1 space-y-6">
             <div>
-              <label className="mb-1.5 block text-xs font-medium text-zinc-400">
-                Como você quer ser chamado?
+              <h1 className="text-[32px] font-bold leading-tight tracking-tight text-white">
+                Vamos montar seu treino.
+              </h1>
+              <p className="mt-2 text-[15px] text-[#8E8E93]">
+                Comece nos contando seu nome e o que você quer alcançar.
+              </p>
+            </div>
+
+            <div>
+              <label className="mb-2 block text-xs font-semibold uppercase tracking-wider text-[#8E8E93]">
+                Seu nome
               </label>
               <input
                 type="text"
                 value={name}
                 onChange={(e) => setName(e.target.value)}
                 placeholder="Ex: Gabriel"
-                required
-                className="w-full rounded-xl border border-zinc-700 bg-zinc-950 px-3.5 py-2.5 text-sm text-white outline-none focus:border-emerald-500"
+                className="w-full rounded-2xl bg-[#1C1C1E] px-4 py-3.5 text-base text-white placeholder-[#636366] outline-none ring-1 ring-white/5 focus:ring-2 focus:ring-[#30D158]"
               />
             </div>
 
             <div>
-              <label className="mb-1.5 block text-xs font-medium text-zinc-400">
-                Qual é o seu objetivo principal?
+              <label className="mb-2.5 block text-xs font-semibold uppercase tracking-wider text-[#8E8E93]">
+                Objetivo principal
               </label>
-              <div className="grid grid-cols-2 gap-2">
-                {(
-                  [
-                    ['hypertrophy', 'Hipertrofia (Ganhar massa)'],
-                    ['fat_loss', 'Emagrecer & Definir'],
-                    ['strength', 'Força Bruta'],
-                    ['conditioning', 'Condicionamento']
-                  ] as [FitnessGoal, string][]
-                ).map(([value, label]) => (
+              <div className="space-y-2.5">
+                {GOAL_CARDS.map((card) => {
+                  const Icon = card.icon;
+                  const selected = goal === card.value;
+                  return (
+                    <button
+                      key={card.value}
+                      type="button"
+                      onClick={() => setGoal(card.value)}
+                      className={`flex w-full items-center justify-between rounded-2xl p-4 text-left transition active:scale-[0.99] ${
+                        selected
+                          ? 'bg-[#30D158]/15 ring-2 ring-[#30D158]'
+                          : 'bg-[#1C1C1E] ring-1 ring-white/5'
+                      }`}
+                    >
+                      <div className="flex items-center gap-3.5">
+                        <div className={`flex h-11 w-11 items-center justify-center rounded-xl bg-black/50 ${card.color}`}>
+                          <Icon className="h-5 w-5" />
+                        </div>
+                        <div>
+                          <p className="text-[16px] font-semibold text-white">{card.title}</p>
+                          <p className="text-[13px] text-[#8E8E93]">{card.subtitle}</p>
+                        </div>
+                      </div>
+                      <div
+                        className={`flex h-6 w-6 items-center justify-center rounded-full ${
+                          selected ? 'bg-[#30D158] text-black' : 'border border-white/20'
+                        }`}
+                      >
+                        {selected && <Check className="h-3.5 w-3.5" strokeWidth={3} />}
+                      </div>
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          </div>
+        )}
+
+        {/* Passo 2: Rotina e Medidas */}
+        {step === 2 && (
+          <div className="flex-1 space-y-6">
+            <div>
+              <h1 className="text-[32px] font-bold leading-tight tracking-tight text-white">
+                Sua rotina.
+              </h1>
+              <p className="mt-2 text-[15px] text-[#8E8E93]">
+                Ajustamos o volume e os exercícios para caber no seu dia.
+              </p>
+            </div>
+
+            <div>
+              <label className="mb-2 block text-xs font-semibold uppercase tracking-wider text-[#8E8E93]">
+                Quantos dias por semana?
+              </label>
+              <div className="grid grid-cols-5 gap-2">
+                {[2, 3, 4, 5, 6].map((d) => (
                   <button
-                    key={value}
+                    key={d}
                     type="button"
-                    onClick={() => setGoal(value)}
-                    className={`rounded-xl border px-3 py-2.5 text-left text-xs font-semibold transition ${
-                      goal === value
-                        ? 'border-emerald-500 bg-emerald-500/15 text-emerald-300'
-                        : 'border-zinc-800 bg-zinc-950 text-zinc-400'
+                    onClick={() => setDaysPerWeek(d)}
+                    className={`rounded-2xl py-3.5 text-center text-base font-bold transition active:scale-95 ${
+                      daysPerWeek === d
+                        ? 'bg-[#30D158] text-black'
+                        : 'bg-[#1C1C1E] text-white'
                     }`}
                   >
-                    {label}
+                    {d}x
                   </button>
                 ))}
               </div>
             </div>
 
-            <div className="grid grid-cols-2 gap-3">
-              <div>
-                <label className="mb-1.5 block text-xs font-medium text-zinc-400">
-                  Dias por semana
-                </label>
+            <div className="ios-card ios-grouped-divider overflow-hidden">
+              <div className="flex items-center justify-between px-4 py-3.5">
+                <span className="text-[15px] text-white">Tempo por treino</span>
                 <select
-                  value={daysPerWeek}
-                  onChange={(e) => setDaysPerWeek(Number(e.target.value))}
-                  className="w-full rounded-xl border border-zinc-700 bg-zinc-950 px-3 py-2.5 text-sm text-white outline-none focus:border-emerald-500"
+                  value={minutesPerWorkout}
+                  onChange={(e) => setMinutesPerWorkout(Number(e.target.value))}
+                  className="bg-transparent text-right text-[15px] font-semibold text-[#30D158] outline-none"
                 >
-                  {[2, 3, 4, 5, 6].map((d) => (
-                    <option key={d} value={d}>
-                      {d} dias / semana
+                  {[35, 45, 60, 75, 90].map((m) => (
+                    <option key={m} value={m} className="bg-[#1C1C1E] text-white">
+                      {m} min
                     </option>
                   ))}
                 </select>
               </div>
-              <div>
-                <label className="mb-1.5 block text-xs font-medium text-zinc-400">
-                  Tempo por treino
-                </label>
+              <div className="flex items-center justify-between px-4 py-3.5">
+                <span className="text-[15px] text-white">Onde treina</span>
                 <select
-                  value={minutesPerWorkout}
-                  onChange={(e) => setMinutesPerWorkout(Number(e.target.value))}
-                  className="w-full rounded-xl border border-zinc-700 bg-zinc-950 px-3 py-2.5 text-sm text-white outline-none focus:border-emerald-500"
+                  value={equipment}
+                  onChange={(e) => setEquipment(e.target.value as EquipmentAccess)}
+                  className="bg-transparent text-right text-[15px] font-semibold text-[#30D158] outline-none"
                 >
-                  {[35, 45, 60, 75, 90].map((m) => (
-                    <option key={m} value={m}>
-                      {m} minutos
-                    </option>
-                  ))}
+                  <option value="full_gym" className="bg-[#1C1C1E] text-white">
+                    Academia completa
+                  </option>
+                  <option value="home_dumbbells" className="bg-[#1C1C1E] text-white">
+                    Casa (halteres)
+                  </option>
+                  <option value="bodyweight" className="bg-[#1C1C1E] text-white">
+                    Peso do corpo
+                  </option>
                 </select>
               </div>
             </div>
 
             <div className="grid grid-cols-3 gap-2.5">
-              <div>
-                <label className="mb-1 block text-xs font-medium text-zinc-400">Peso (kg)</label>
+              <div className="rounded-2xl bg-[#1C1C1E] p-3">
+                <label className="block text-[11px] font-medium text-[#8E8E93]">Peso (kg)</label>
                 <input
                   type="number"
                   value={weightKg}
                   onChange={(e) => setWeightKg(Number(e.target.value))}
-                  className="w-full rounded-xl border border-zinc-700 bg-zinc-950 px-3 py-2 text-sm text-white outline-none focus:border-emerald-500"
+                  className="mt-1 w-full bg-transparent text-xl font-bold text-white outline-none"
                 />
               </div>
-              <div>
-                <label className="mb-1 block text-xs font-medium text-zinc-400">Altura (cm)</label>
+              <div className="rounded-2xl bg-[#1C1C1E] p-3">
+                <label className="block text-[11px] font-medium text-[#8E8E93]">Altura (cm)</label>
                 <input
                   type="number"
                   value={heightCm}
                   onChange={(e) => setHeightCm(Number(e.target.value))}
-                  className="w-full rounded-xl border border-zinc-700 bg-zinc-950 px-3 py-2 text-sm text-white outline-none focus:border-emerald-500"
+                  className="mt-1 w-full bg-transparent text-xl font-bold text-white outline-none"
                 />
               </div>
-              <div>
-                <label className="mb-1 block text-xs font-medium text-zinc-400">Idade</label>
+              <div className="rounded-2xl bg-[#1C1C1E] p-3">
+                <label className="block text-[11px] font-medium text-[#8E8E93]">Idade</label>
                 <input
                   type="number"
                   value={age}
                   onChange={(e) => setAge(Number(e.target.value))}
-                  className="w-full rounded-xl border border-zinc-700 bg-zinc-950 px-3 py-2 text-sm text-white outline-none focus:border-emerald-500"
+                  className="mt-1 w-full bg-transparent text-xl font-bold text-white outline-none"
                 />
               </div>
             </div>
 
             <div>
-              <label className="mb-1.5 block text-xs font-medium text-zinc-400">
-                Onde você treina?
-              </label>
-              <select
-                value={equipment}
-                onChange={(e) => setEquipment(e.target.value as EquipmentAccess)}
-                className="w-full rounded-xl border border-zinc-700 bg-zinc-950 px-3 py-2.5 text-sm text-white outline-none focus:border-emerald-500"
-              >
-                <option value="full_gym">Academia completa (máquinas, polias, halteres)</option>
-                <option value="home_dumbbells">Em casa com halteres / banco</option>
-                <option value="bodyweight">Em casa só com peso do corpo</option>
-              </select>
-            </div>
-
-            <div>
-              <label className="mb-1.5 block text-xs font-medium text-zinc-400">
-                Alguma lesão ou limitação? (opcional)
+              <label className="mb-2 block text-xs font-semibold uppercase tracking-wider text-[#8E8E93]">
+                Alguma dor ou lesão? (opcional)
               </label>
               <input
                 type="text"
                 value={limitations}
                 onChange={(e) => setLimitations(e.target.value)}
-                placeholder="Ex: dor no joelho direito, ombro sensível..."
-                className="w-full rounded-xl border border-zinc-700 bg-zinc-950 px-3.5 py-2.5 text-sm text-white outline-none focus:border-emerald-500"
+                placeholder="Ex: joelho sensível, ombro direito..."
+                className="w-full rounded-2xl bg-[#1C1C1E] px-4 py-3.5 text-sm text-white placeholder-[#636366] outline-none ring-1 ring-white/5 focus:ring-2 focus:ring-[#30D158]"
               />
             </div>
           </div>
+        )}
 
-          <div className="rounded-2xl border border-zinc-800 bg-zinc-900 p-4">
-            <div className="mb-2 flex items-center gap-2 text-sm font-semibold text-white">
-              <KeyRound className="h-4 w-4 text-emerald-400" />
-              Chave da API Gemini (opcional agora)
+        {/* Passo 3: Chave Gemini */}
+        {step === 3 && (
+          <div className="flex-1 space-y-6">
+            <div>
+              <div className="mb-4 flex h-14 w-14 items-center justify-center rounded-2xl bg-[#30D158]/15 text-[#30D158]">
+                <KeyRound className="h-7 w-7" />
+              </div>
+              <h1 className="text-[32px] font-bold leading-tight tracking-tight text-white">
+                Conecte sua IA Gemini.
+              </h1>
+              <p className="mt-2 text-[15px] leading-relaxed text-[#8E8E93]">
+                Sua chave fica salva apenas no seu iPhone. Você também pode pular agora e colocar
+                depois em Ajustes.
+              </p>
             </div>
-            <p className="mb-3 text-xs text-zinc-400">
-              Ela fica salva apenas no seu aparelho. Se deixar em branco, o app monta um plano
-              inicial offline e você pode colar a chave depois em Ajustes.
-            </p>
-            <input
-              type="password"
-              value={geminiApiKey}
-              onChange={(e) => setGeminiApiKey(e.target.value)}
-              placeholder="AIza..."
-              className="w-full rounded-xl border border-zinc-700 bg-zinc-950 px-3.5 py-2.5 text-sm text-white outline-none focus:border-emerald-500"
-            />
-          </div>
 
-          <button
-            type="submit"
-            disabled={loading}
-            className="flex w-full items-center justify-center gap-2 rounded-2xl bg-emerald-500 px-4 py-4 text-base font-bold text-zinc-950 shadow-lg shadow-emerald-500/20 transition active:scale-[0.98] disabled:opacity-60"
-          >
-            <Sparkles className="h-5 w-5" />
-            {loading ? 'Montando seu plano...' : 'Começar no Nível Iniciante I'}
-          </button>
-        </form>
+            <div className="space-y-3">
+              <input
+                type="password"
+                value={geminiApiKey}
+                onChange={(e) => setGeminiApiKey(e.target.value)}
+                placeholder="Cole sua chave AIza... (opcional)"
+                className="w-full rounded-2xl bg-[#1C1C1E] px-4 py-4 text-base text-white placeholder-[#636366] outline-none ring-1 ring-white/5 focus:ring-2 focus:ring-[#30D158]"
+              />
+              <a
+                href="https://aistudio.google.com/apikey"
+                target="_blank"
+                rel="noopener noreferrer"
+                className="inline-block text-sm font-medium text-[#0A84FF]"
+              >
+                Não tem chave ainda? Pegar grátis no Google AI Studio →
+              </a>
+            </div>
+          </div>
+        )}
+
+        {/* Botão de Ação Inferior */}
+        <div className="pt-6">
+          {step < 3 ? (
+            <button
+              type="button"
+              onClick={() => setStep((s) => s + 1)}
+              className="flex w-full items-center justify-center gap-2 rounded-full bg-[#30D158] py-4 text-[17px] font-semibold text-black transition active:scale-[0.98]"
+            >
+              Continuar
+              <ArrowRight className="h-5 w-5" />
+            </button>
+          ) : (
+            <button
+              type="button"
+              disabled={loading}
+              onClick={handleFinish}
+              className="flex w-full items-center justify-center gap-2 rounded-full bg-[#30D158] py-4 text-[17px] font-semibold text-black transition active:scale-[0.98] disabled:opacity-50"
+            >
+              <Sparkles className="h-5 w-5" />
+              {loading ? 'Criando seu plano...' : 'Começar Treinos'}
+            </button>
+          )}
+        </div>
       </div>
     </div>
   );

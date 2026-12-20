@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   assessInactivity,
+  buildFallbackNextWorkoutGuidance,
   buildFallbackWeeklyPlan,
   calculateRestSeconds,
   evaluateLoadProgression,
@@ -122,5 +123,43 @@ describe('trainingEngine', () => {
     const plan = buildFallbackWeeklyPlan(baseProfile);
     expect(plan.days.length).toBe(4);
     expect(plan.days[0].exercises.length).toBeGreaterThanOrEqual(4);
+  });
+
+  it('calculates next workout recommended time and no-loss deadline', () => {
+    const plan = buildFallbackWeeklyPlan(baseProfile);
+    const now = new Date('2026-12-20T17:30:00');
+    const guidance = buildFallbackNextWorkoutGuidance(
+      baseProfile,
+      {
+        date: '2026-12-20',
+        startedAt: '2026-12-20T16:30:00',
+        finishedAt: '2026-12-20T17:30:00',
+        planDayId: plan.days[0].id,
+        dayLabel: plan.days[0].dayLabel,
+        focus: plan.days[0].focus,
+        exercises: plan.days[0].exercises.map((e) => ({
+          exerciseId: e.exerciseId,
+          name: e.name,
+          muscleGroup: e.muscleGroup,
+          bodyRegion: e.bodyRegion,
+          equipment: e.equipment,
+          isCompound: e.isCompound,
+          targetRepMin: e.repMin,
+          targetRepMax: e.repMax,
+          sets: [{ setNumber: 1, weightKg: 40, reps: 10, rpe: 8, hadPain: false, completedAt: '' }]
+        })),
+        totalVolumeKg: 2000,
+        xpEarned: 150,
+        wasReadaptation: false
+      },
+      plan.days[1],
+      now
+    );
+
+    expect(guidance.recommendedLabel).toContain('às 16:30');
+    expect(guidance.deadlineLabel).toContain('até 23:59');
+    expect(new Date(guidance.deadlineDateTimeIso).getTime()).toBeGreaterThan(
+      new Date(guidance.recommendedDateTimeIso).getTime()
+    );
   });
 });

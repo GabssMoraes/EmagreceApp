@@ -8,6 +8,7 @@ import {
 } from '../engine/trainingEngine';
 import type {
   InactivityAssessment,
+  NextWorkoutGuidance,
   NutritionContext,
   PlannedExercise,
   PlannedWorkoutDay,
@@ -15,6 +16,76 @@ import type {
   WeeklyPlan,
   WorkoutSession
 } from '../types';
+
+export const DEFAULT_GEMINI_MODEL = 'auto';
+
+export const GEMINI_MODEL_FALLBACK_CHAIN = [
+  'gemini-flash-latest',
+  'gemini-3.8-flash',
+  'gemini-3.6-flash',
+  'gemini-3.5-flash',
+  'gemini-3.5-flash-lite',
+  'gemini-3-flash-preview'
+] as const;
+
+export function isLegacyUnsupportedModel(model: string): boolean {
+  const m = (model || '').toLowerCase();
+  return !m || m === 'auto' || m.includes('2.5') || m.includes('2.0') || m.includes('1.5') || m.includes('1.0');
+}
+
+function buildModelQueue(preferredModel: string): string[] {
+  const queue: string[] = [];
+  if (!isLegacyUnsupportedModel(preferredModel)) {
+    queue.push(preferredModel.trim());
+  }
+  for (const candidate of GEMINI_MODEL_FALLBACK_CHAIN) {
+    if (!queue.includes(candidate)) {
+      queue.push(candidate);
+    }
+  }
+  return queue;
+}
+
+function isApiKeyError(err: unknown): boolean {
+  const msg = err instanceof Error ? err.message.toLowerCase() : String(err).toLowerCase();
+  return (
+    msg.includes('api_key_invalid') ||
+    msg.includes('api key not valid') ||
+    msg.includes('invalid api key') ||
+    msg.includes('permission_denied') ||
+    msg.includes('401')
+  );
+}
+
+async function generateContentWithFallback(
+  ai: GoogleGenAI,
+  preferredModel: string,
+  params: Omit<Parameters<GoogleGenAI['models']['generateContent']>[0], 'model'>
+) {
+  const queue = buildModelQueue(preferredModel);
+  let lastError: unknown = null;
+
+  for (const model of queue) {
+    try {
+      return await ai.models.generateContent({
+        ...params,
+        model
+      });
+    } catch (err) {
+      if (isApiKeyError(err)) {
+        throw new Error(
+          'Chave da API Gemini inválida ou sem permissão. Confira sua chave em Ajustes.'
+        );
+      }
+      lastError = err;
+      // Tenta o próximo modelo da cadeia (ex: acabou cota 429, indisponível 503 ou 404)
+    }
+  }
+
+  throw lastError instanceof Error
+    ? new Error(`Todos os modelos Gemini falharam (possível limite de cota atingido): ${lastError.message}`)
+    : new Error('Não foi possível conectar à API Gemini no momento.');
+}
 
 function extractJsonBlock(raw: string): string {
   const trimmed = raw.trim();
@@ -157,8 +228,7 @@ REGRAS OBRIGATÓRIAS:
 }
 `;
 
-  const response = await ai.models.generateContent({
-    model: model || 'gemini-2.5-flash',
+  const response = await generateContentWithFallback(ai, model, {
     contents: prompt,
     config: {
       responseMimeType: 'application/json'
@@ -255,8 +325,7 @@ Retorne APENAS JSON:
 }
 `;
 
-  const response = await ai.models.generateContent({
-    model: model || 'gemini-2.5-flash',
+  const response = await generateContentWithFallback(ai, model, {
     contents: prompt,
     config: { responseMimeType: 'application/json' }
   });
@@ -292,8 +361,7 @@ ${profile.nutritionContext ? `- Meta nutricional/bioimpedância: ${profile.nutri
 Responda apenas com o texto da mensagem, sem aspas nem markdown.
 `;
 
-  const response = await ai.models.generateContent({
-    model: model || 'gemini-2.5-flash',
+  const response = await generateContentWithFallback(ai, model, {
     contents: prompt
   });
 
@@ -354,8 +422,7 @@ Retorne APENAS JSON válido no formato:
       ]
     : `${instruction}\n\nTEXTO DO DOCUMENTO:\n${input.plainText ?? ''}`;
 
-  const response = await ai.models.generateContent({
-    model: model || 'gemini-2.5-flash',
+  const response = await generateContentWithFallback(ai, model, {
     contents,
     config: {
       responseMimeType: 'application/json'
@@ -376,5 +443,76 @@ Retorne APENAS JSON válido no formato:
     nutritionHighlights: Array.isArray(parsed.nutritionHighlights)
       ? parsed.nutritionHighlights.slice(0, 5)
       : []
+  };
+}
+
+export async function generateNextWorkoutGuidanceWithGemini(
+  apiKey: string,
+  model: string,
+  profile: UserProfile,
+  finishedSession: WorkoutSession,
+  nextPlanDay: PlannedWorkoutDay | null,
+  baseGuidance: NextWorkoutGuidance
+): Promise<NextWorkoutGuidance> {
+  if (!apiKey.trim()) {
+    return baseGuidance;
+  }
+
+  const ai = new GoogleGenAI({ apiKey: apiKey.trim() });
+  const allSets = finishedSession.exercises.flatMap((e) => e.sets);
+  const avgRpe =
+    allSets.length > 0
+      ? (allSets.reduce((sum, s) => sum + s.rpe, 0) / allSets.length).toFixed(1)
+      : '7.5';
+  const hadPain = allSets.some((s) => s.hadPain);
+  const finishedLocal = new Intl.DateTimeFormat('pt-BR', {
+    weekday: 'short',
+    day: '2-digit',
+    month: '2-digit',
+    hour: '2-digit',
+    minute: '2-digit'
+  }).format(new Date(finishedSession.finishedAt));
+
+  const prompt = `
+Você é o personal trainer IA do app IronAI. O aluno ${profile.name} acabou de concluir um treino e precisa saber:
+1. Qual o MELHOR dia e horário para o próximo treino (considerando recuperação muscular, ritmo circadiano e a meta de ${profile.daysPerWeek}x/semana).
+2. Até que dia e horário ele tem de PRAZO LIMITE para treinar sem perder o que treinou (sem destreino / sem perder sequência e XP).
+
+DADOS DO TREINO CONCLUÍDO AGORA (${finishedLocal}):
+- Treino: ${finishedSession.dayLabel} (${finishedSession.focus})
+- Séries concluídas: ${allSets.length} | Esforço médio (RPE): ${avgRpe}/10 | Sentiu dor: ${hadPain ? 'Sim' : 'Não'}
+- Objetivo: ${getGoalTargets(profile.goal).label} | Nível: ${getLevelById(profile.levelId).label}
+- Próximo treino do plano: ${nextPlanDay ? `${nextPlanDay.dayLabel} (${nextPlanDay.focus})` : 'Próximo dia da semana'}
+- Cálculo base de referência (respeite a data limite máxima para não quebrar a regra de ${profile.inactivityRules.warningDays} dias do app):
+  - Melhor momento sugerido: ${baseGuidance.recommendedLabel}
+  - Prazo limite sem perdas: ${baseGuidance.deadlineLabel}
+
+Retorne APENAS JSON válido no formato:
+{
+  "recommendedLabel": "ex: Ter, 22/12 às 18:00 (curto e claro)",
+  "deadlineLabel": "ex: Sáb, 26/12 até 23:59 (curto e claro, nunca depois de ${baseGuidance.deadlineLabel})",
+  "aiReason": "1 a 2 frases curtas e diretas em português do Brasil explicando por que esse dia/horário é o melhor e por que não passar do prazo limite."
+}
+`;
+
+  const response = await generateContentWithFallback(ai, model, {
+    contents: prompt,
+    config: {
+      responseMimeType: 'application/json'
+    }
+  });
+
+  const parsed = JSON.parse(extractJsonBlock(response.text ?? '')) as {
+    recommendedLabel?: string;
+    deadlineLabel?: string;
+    aiReason?: string;
+  };
+
+  return {
+    ...baseGuidance,
+    source: 'gemini',
+    recommendedLabel: parsed.recommendedLabel?.trim() || baseGuidance.recommendedLabel,
+    deadlineLabel: parsed.deadlineLabel?.trim() || baseGuidance.deadlineLabel,
+    aiReason: parsed.aiReason?.trim() || baseGuidance.aiReason
   };
 }

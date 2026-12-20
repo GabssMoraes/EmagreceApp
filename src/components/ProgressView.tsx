@@ -1,8 +1,7 @@
-import { Award, Calendar, CheckCircle2, Lock, TrendingUp } from 'lucide-react';
+import { Award, CheckCircle2, Flame, Lock, TrendingUp, Trophy } from 'lucide-react';
 import {
-  CartesianGrid,
-  Line,
-  LineChart,
+  Area,
+  AreaChart,
   ResponsiveContainer,
   Tooltip,
   XAxis,
@@ -30,115 +29,133 @@ export function ProgressView() {
   const badges = [
     {
       title: 'Primeiro Passo',
-      desc: 'Concluir o 1º treino',
+      desc: '1º treino concluído',
       unlocked: sessions.length >= 1
     },
     {
-      title: 'Ritmo Criado',
-      desc: '5 treinos registrados',
+      title: 'Consistência',
+      desc: '5 treinos feitos',
       unlocked: sessions.length >= 5
     },
     {
-      title: 'Fogo Constante',
-      desc: 'Sequência de 7 dias',
+      title: 'Em Chamas',
+      desc: '7 dias de sequência',
       unlocked: profile.streakDays >= 7
     },
     {
-      title: 'Subiu de Patente',
-      desc: 'Chegar ao Iniciante II+',
+      title: 'Evolução',
+      desc: 'Chegar ao Iniciante II',
       unlocked: currentLevel.index >= 1
     }
   ];
 
   return (
-    <div className="space-y-5 pb-28">
+    <div className="space-y-6 pb-28">
       <div>
-        <h1 className="text-2xl font-bold text-white">Seu Progresso</h1>
-        <p className="text-xs text-zinc-400">
-          {sessions.length} treinos concluídos • {profile.consistentWeeks} semana(s) consistente(s)
+        <p className="text-[11px] font-semibold uppercase tracking-wider text-[#8E8E93]">
+          RESUMO
         </p>
+        <h1 className="mt-0.5 text-[34px] font-bold leading-none tracking-tight text-white">
+          Progresso
+        </h1>
+      </div>
+
+      {/* 3 Métricas Principais estilo Apple Health */}
+      <div className="grid grid-cols-3 gap-2.5">
+        <div className="ios-card p-3.5">
+          <Trophy className="h-4 w-4 text-[#30D158]" />
+          <p className="mt-2 text-2xl font-bold text-white">{sessions.length}</p>
+          <p className="text-[11px] text-[#8E8E93]">Treinos</p>
+        </div>
+        <div className="ios-card p-3.5">
+          <Flame className="h-4 w-4 text-[#FF9F0A]" />
+          <p className="mt-2 text-2xl font-bold text-white">{profile.streakDays}d</p>
+          <p className="text-[11px] text-[#8E8E93]">Sequência</p>
+        </div>
+        <div className="ios-card p-3.5">
+          <TrendingUp className="h-4 w-4 text-[#0A84FF]" />
+          <p className="mt-2 text-2xl font-bold text-white">{profile.xp}</p>
+          <p className="text-[11px] text-[#8E8E93]">XP Total</p>
+        </div>
       </div>
 
       {/* Gráfico de Volume */}
-      <div className="rounded-3xl border border-zinc-800 bg-zinc-900 p-4">
-        <div className="mb-3 flex items-center gap-2 text-sm font-semibold text-white">
-          <TrendingUp className="h-4 w-4 text-emerald-400" />
-          Evolução de Volume Total (kg)
-        </div>
+      <div className="ios-card p-4">
+        <p className="text-sm font-semibold text-white">Volume Total por Treino</p>
+        <p className="mb-3 text-xs text-[#8E8E93]">Soma de carga × repetições (kg)</p>
         {chartData.length < 2 ? (
-          <p className="py-8 text-center text-xs text-zinc-500">
-            Registre pelo menos 2 treinos para ver seu gráfico de evolução de cargas.
-          </p>
+          <div className="rounded-2xl bg-[#2C2C2E]/40 py-10 text-center text-xs text-[#8E8E93]">
+            Conclua pelo menos 2 treinos para ver o gráfico de evolução.
+          </div>
         ) : (
-          <div className="h-48 w-full">
+          <div className="h-44 w-full">
             <ResponsiveContainer width="100%" height="100%">
-              <LineChart data={chartData}>
-                <CartesianGrid strokeDasharray="3 3" stroke="#27272a" />
-                <XAxis dataKey="date" stroke="#71717a" fontSize={11} />
-                <YAxis stroke="#71717a" fontSize={11} />
+              <AreaChart data={chartData}>
+                <defs>
+                  <linearGradient id="volFill" x1="0" y1="0" x2="0" y2="1">
+                    <stop offset="5%" stopColor="#30D158" stopOpacity={0.35} />
+                    <stop offset="95%" stopColor="#30D158" stopOpacity={0} />
+                  </linearGradient>
+                </defs>
+                <XAxis dataKey="date" stroke="#636366" fontSize={11} tickLine={false} axisLine={false} />
+                <YAxis stroke="#636366" fontSize={11} tickLine={false} axisLine={false} width={38} />
                 <Tooltip
                   contentStyle={{
-                    backgroundColor: '#18181b',
-                    border: '1px solid #3f3f46',
-                    borderRadius: '12px',
-                    fontSize: '12px'
+                    backgroundColor: '#2C2C2E',
+                    border: 'none',
+                    borderRadius: '14px',
+                    fontSize: '12px',
+                    color: '#fff'
                   }}
                 />
-                <Line
+                <Area
                   type="monotone"
                   dataKey="volume"
-                  stroke="#10b981"
+                  stroke="#30D158"
                   strokeWidth={2.5}
-                  dot={{ r: 4, fill: '#10b981' }}
+                  fill="url(#volFill)"
                 />
-              </LineChart>
+              </AreaChart>
             </ResponsiveContainer>
           </div>
         )}
       </div>
 
-      {/* Escada de Níveis */}
-      <div className="rounded-3xl border border-zinc-800 bg-zinc-900 p-4">
-        <h2 className="mb-3 text-sm font-semibold text-white">
-          Jornada de Níveis (Iniciante → Avançado)
+      {/* Níveis */}
+      <div>
+        <h2 className="mb-2.5 text-xs font-semibold uppercase tracking-wider text-[#8E8E93]">
+          Jornada de Níveis
         </h2>
-        <div className="space-y-2">
+        <div className="ios-card ios-grouped-divider overflow-hidden">
           {LEVELS.map((lvl) => {
             const reached = lvl.index <= currentLevel.index;
             const isCurrent = lvl.id === currentLevel.id;
             return (
               <div
                 key={lvl.id}
-                className={`flex items-center justify-between rounded-2xl border p-3 ${
-                  isCurrent
-                    ? 'border-emerald-500 bg-emerald-500/10'
-                    : reached
-                      ? 'border-zinc-800 bg-zinc-950/70'
-                      : 'border-zinc-800/60 bg-zinc-950/30 opacity-60'
+                className={`flex items-center justify-between gap-3 px-4 py-3.5 ${
+                  isCurrent ? 'bg-[#30D158]/10' : ''
                 }`}
               >
-                <div className="flex items-center gap-2.5">
+                <div className="flex items-center gap-3">
                   {reached ? (
-                    <CheckCircle2 className="h-4 w-4 text-emerald-400" />
+                    <CheckCircle2 className="h-5 w-5 shrink-0 text-[#30D158]" />
                   ) : (
-                    <Lock className="h-4 w-4 text-zinc-500" />
+                    <Lock className="h-5 w-5 shrink-0 text-[#636366]" />
                   )}
                   <div>
-                    <p className="text-xs font-bold text-white">
-                      {lvl.label}{' '}
+                    <p className="text-[15px] font-semibold text-white">
+                      {lvl.label}
                       {isCurrent && (
-                        <span className="ml-1 rounded bg-emerald-500/20 px-1.5 py-0.5 text-[10px] text-emerald-300">
-                          Atual
+                        <span className="ml-2 rounded-full bg-[#30D158] px-2 py-0.5 text-[10px] font-bold text-black">
+                          ATUAL
                         </span>
                       )}
                     </p>
-                    <p className="text-[11px] text-zinc-400">{lvl.description}</p>
+                    <p className="text-xs text-[#8E8E93]">{lvl.description}</p>
                   </div>
                 </div>
-                <div className="shrink-0 text-right text-[10px] text-zinc-500">
-                  <p>{lvl.minXp} XP</p>
-                  <p>{lvl.minConsistentWeeks} sem.</p>
-                </div>
+                <span className="shrink-0 text-xs font-medium text-[#8E8E93]">{lvl.minXp} XP</span>
               </div>
             );
           })}
@@ -146,58 +163,53 @@ export function ProgressView() {
       </div>
 
       {/* Conquistas */}
-      <div className="rounded-3xl border border-zinc-800 bg-zinc-900 p-4">
-        <div className="mb-3 flex items-center gap-2 text-sm font-semibold text-white">
-          <Award className="h-4 w-4 text-amber-400" />
+      <div>
+        <h2 className="mb-2.5 text-xs font-semibold uppercase tracking-wider text-[#8E8E93]">
           Conquistas
-        </div>
-        <div className="grid grid-cols-2 gap-2">
+        </h2>
+        <div className="grid grid-cols-2 gap-2.5">
           {badges.map((b) => (
             <div
               key={b.title}
-              className={`rounded-2xl border p-3 ${
-                b.unlocked
-                  ? 'border-amber-500/30 bg-amber-500/10'
-                  : 'border-zinc-800 bg-zinc-950/50 opacity-50'
-              }`}
+              className={`ios-card p-3.5 ${b.unlocked ? '' : 'opacity-45'}`}
             >
-              <p className="text-xs font-bold text-white">{b.title}</p>
-              <p className="mt-0.5 text-[11px] text-zinc-400">{b.desc}</p>
+              <Award
+                className={`h-5 w-5 ${b.unlocked ? 'text-[#FF9F0A]' : 'text-[#636366]'}`}
+              />
+              <p className="mt-2 text-sm font-semibold text-white">{b.title}</p>
+              <p className="text-xs text-[#8E8E93]">{b.desc}</p>
             </div>
           ))}
         </div>
       </div>
 
       {/* Histórico */}
-      <div className="rounded-3xl border border-zinc-800 bg-zinc-900 p-4">
-        <div className="mb-3 flex items-center gap-2 text-sm font-semibold text-white">
-          <Calendar className="h-4 w-4 text-emerald-400" />
-          Histórico Recente
-        </div>
-        {sessions.length === 0 ? (
-          <p className="text-xs text-zinc-500">Nenhum treino registrado ainda.</p>
-        ) : (
-          <div className="space-y-2">
-            {sessions.slice(0, 10).map((s) => (
+      {sessions.length > 0 && (
+        <div>
+          <h2 className="mb-2.5 text-xs font-semibold uppercase tracking-wider text-[#8E8E93]">
+            Últimos Treinos
+          </h2>
+          <div className="ios-card ios-grouped-divider overflow-hidden">
+            {sessions.slice(0, 8).map((s) => (
               <div
                 key={s.id}
-                className="flex items-center justify-between rounded-2xl bg-zinc-950 p-3 text-xs"
+                className="flex items-center justify-between px-4 py-3.5"
               >
                 <div>
-                  <p className="font-semibold text-white">
-                    {s.dayLabel} • {s.focus}
+                  <p className="text-[15px] font-semibold text-white">{s.dayLabel}</p>
+                  <p className="text-xs text-[#8E8E93]">
+                    {s.date} • {s.focus}
                   </p>
-                  <p className="text-[11px] text-zinc-400">{s.date}</p>
                 </div>
                 <div className="text-right">
-                  <p className="font-bold text-emerald-400">+{s.xpEarned} XP</p>
-                  <p className="text-[11px] text-zinc-500">{s.totalVolumeKg} kg vol.</p>
+                  <p className="text-sm font-semibold text-[#30D158]">+{s.xpEarned} XP</p>
+                  <p className="text-xs text-[#8E8E93]">{s.totalVolumeKg} kg</p>
                 </div>
               </div>
             ))}
           </div>
-        )}
-      </div>
+        </div>
+      )}
     </div>
   );
 }

@@ -21,6 +21,16 @@ function readFileAsBase64(file: File): Promise<string> {
   });
 }
 
+function inferMimeType(file: File): string {
+  if (file.type) return file.type;
+  const ext = file.name.split('.').pop()?.toLowerCase();
+  if (ext === 'heic' || ext === 'heif') return `image/${ext}`;
+  if (ext === 'jpg' || ext === 'jpeg') return 'image/jpeg';
+  if (ext === 'png') return 'image/png';
+  if (ext === 'txt') return 'text/plain';
+  return 'application/pdf';
+}
+
 export function NutritionDocCard() {
   const profile = useAppStore((s) => s.profile);
   const settings = useAppStore((s) => s.settings);
@@ -44,80 +54,84 @@ export function NutritionDocCard() {
     if (!file) return;
 
     if (file.size > 15 * 1024 * 1024) {
-      alert('O arquivo é muito grande (máx. 15 MB). Tente enviar uma foto ou PDF menor.');
+      alert('Arquivo muito grande (máx. 15 MB).');
       return;
     }
 
-    const mimeType = file.type || 'application/pdf';
-    if (mimeType.startsWith('text/')) {
-      const plainText = await file.text();
-      await analyzeNutritionDocument({
-        fileName: file.name,
-        mimeType,
-        plainText
-      });
-    } else {
-      const base64Data = await readFileAsBase64(file);
-      await analyzeNutritionDocument({
-        fileName: file.name,
-        mimeType,
-        base64Data
-      });
+    const mimeType = inferMimeType(file);
+    try {
+      if (mimeType.startsWith('text/')) {
+        const plainText = await file.text();
+        await analyzeNutritionDocument({ fileName: file.name, mimeType, plainText });
+      } else {
+        const base64Data = await readFileAsBase64(file);
+        await analyzeNutritionDocument({ fileName: file.name, mimeType, base64Data });
+      }
+    } catch (err) {
+      alert(err instanceof Error ? err.message : 'Erro ao ler arquivo selecionado.');
     }
   };
 
   const handleAnalyzePaste = async () => {
-    if (!pastedText.trim()) return;
+    if (!pastedText.trim() || aiBusy) return;
     await analyzeNutritionDocument({
-      fileName: 'Resumo colado manualmente',
+      fileName: 'Texto colado',
       mimeType: 'text/plain',
       plainText: pastedText.trim()
     });
-    setPastedText('');
-    setShowPaste(false);
+    // Só limpa se a análise deu certo (evita perder o texto em caso de erro)
+    if (useAppStore.getState().profile?.nutritionContext) {
+      setPastedText('');
+      setShowPaste(false);
+    }
   };
 
   return (
-    <div className="rounded-3xl border border-zinc-800 bg-zinc-900 p-4 space-y-3">
+    <div className="ios-card space-y-3.5 p-4">
       <div className="flex items-start justify-between gap-2">
-        <div className="flex items-center gap-2 text-sm font-semibold text-white">
-          <FileText className="h-4 w-4 text-emerald-400" />
-          Documento da Nutricionista / Bioimpedância
+        <div className="flex items-center gap-2.5">
+          <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-[#0A84FF]/15 text-[#0A84FF]">
+            <FileText className="h-4 w-4" />
+          </div>
+          <div>
+            <p className="text-[15px] font-semibold text-white">Nutricionista</p>
+            <p className="text-[13px] text-[#8E8E93]">PDF, foto ou bioimpedância</p>
+          </div>
         </div>
         {doc && (
           <button
             type="button"
-            onClick={clearNutritionContext}
-            className="rounded-lg bg-zinc-800 p-1.5 text-zinc-400 active:text-red-400"
-            title="Remover documento"
+            onClick={() => {
+              if (window.confirm('Remover o documento da nutricionista?')) void clearNutritionContext();
+            }}
+            disabled={aiBusy}
+            aria-label="Remover documento"
+            className="flex h-9 w-9 items-center justify-center rounded-full bg-[#2C2C2E] text-[#8E8E93] active:scale-90 active:text-[#FF453A] disabled:opacity-40"
           >
             <Trash2 className="h-3.5 w-3.5" />
           </button>
         )}
       </div>
 
-      <p className="text-xs text-zinc-400">
-        Envie o PDF ou uma foto do seu plano alimentar / exame de bioimpedância. O Gemini lê suas
-        metas de perda de gordura e massa magra e adapta seus treinos automaticamente.
-      </p>
-
       {!doc ? (
-        <div className="space-y-2">
+        <div className="space-y-2.5">
           <div className="grid grid-cols-2 gap-2">
             <button
               type="button"
               disabled={aiBusy || !hasApiKey}
               onClick={() => fileInputRef.current?.click()}
-              className="flex items-center justify-center gap-1.5 rounded-xl bg-emerald-500/15 border border-emerald-500/40 py-2.5 text-xs font-semibold text-emerald-300 active:scale-95 disabled:opacity-40"
+              className="flex min-h-11 items-center justify-center gap-1.5 rounded-full bg-[#0A84FF] text-[15px] font-semibold text-white active:scale-95 disabled:opacity-40"
             >
               <Upload className="h-4 w-4" />
-              {aiBusy ? 'Lendo...' : 'Enviar PDF / Foto'}
+              {aiBusy ? 'Lendo…' : 'Enviar'}
             </button>
             <button
               type="button"
               disabled={aiBusy || !hasApiKey}
               onClick={() => setShowPaste((v) => !v)}
-              className="flex items-center justify-center gap-1.5 rounded-xl border border-zinc-700 bg-zinc-950 py-2.5 text-xs font-semibold text-zinc-300 active:scale-95 disabled:opacity-40"
+              className={`flex min-h-11 items-center justify-center rounded-full text-[15px] font-semibold active:scale-95 disabled:opacity-40 ${
+                showPaste ? 'bg-white text-black' : 'bg-[#2C2C2E] text-white'
+              }`}
             >
               Colar texto
             </button>
@@ -126,15 +140,13 @@ export function NutritionDocCard() {
           <input
             ref={fileInputRef}
             type="file"
-            accept=".pdf,image/*,.txt"
+            accept=".pdf,image/*,.heic,.txt"
             onChange={handleFileChange}
             className="hidden"
           />
 
           {!hasApiKey && (
-            <p className="text-[11px] text-amber-300/90">
-              Cole sua chave da API Gemini nos Ajustes para habilitar a leitura de documentos.
-            </p>
+            <p className="text-[13px] text-[#FF9F0A]">Requer chave Gemini em Ajustes.</p>
           )}
 
           {showPaste && (
@@ -143,34 +155,35 @@ export function NutritionDocCard() {
                 rows={4}
                 value={pastedText}
                 onChange={(e) => setPastedText(e.target.value)}
-                placeholder="Cole aqui os dados da bioimpedância ou recomendações da nutricionista..."
-                className="w-full rounded-xl border border-zinc-700 bg-zinc-950 p-3 text-xs text-white outline-none focus:border-emerald-500"
+                placeholder="Cole a bioimpedância ou recomendações…"
+                className="w-full resize-none rounded-2xl bg-[#2C2C2E] p-3 text-[16px] text-white placeholder-[#636366] outline-none focus:ring-2 focus:ring-[#0A84FF]/50"
               />
               <button
                 type="button"
                 disabled={aiBusy || !pastedText.trim()}
                 onClick={handleAnalyzePaste}
-                className="w-full rounded-xl bg-emerald-500 py-2 text-xs font-bold text-zinc-950 disabled:opacity-40"
+                className="flex min-h-11 w-full items-center justify-center gap-1.5 rounded-full bg-[#30D158] text-[15px] font-semibold text-black active:scale-[0.98] disabled:opacity-40"
               >
-                {aiBusy ? 'Analisando...' : 'Analisar texto com Gemini'}
+                <Sparkles className="h-4 w-4" />
+                {aiBusy ? 'Analisando…' : 'Analisar'}
               </button>
             </div>
           )}
         </div>
       ) : (
-        <div className="space-y-3 rounded-2xl border border-emerald-500/25 bg-zinc-950/80 p-3.5">
-          <div className="flex items-center gap-2 text-xs font-semibold text-emerald-400">
+        <div className="space-y-3 rounded-2xl bg-[#2C2C2E]/60 p-3.5">
+          <div className="flex items-center gap-2 text-xs font-semibold text-[#30D158]">
             <CheckCircle2 className="h-4 w-4 shrink-0" />
             <span className="truncate">{doc.fileName}</span>
           </div>
-          <p className="text-xs leading-relaxed text-zinc-200">{doc.extractedSummary}</p>
+          <p className="text-[13px] leading-relaxed text-white/90">{doc.extractedSummary}</p>
 
           {doc.trainingRecommendations.length > 0 && (
             <div>
-              <p className="mb-1 text-[11px] font-semibold uppercase tracking-wide text-zinc-400">
-                Ajustes aplicados ao treino
+              <p className="mb-1 text-[11px] font-semibold uppercase tracking-wider text-[#8E8E93]">
+                Ajustes no treino
               </p>
-              <ul className="space-y-1 text-xs text-zinc-300">
+              <ul className="space-y-1 text-xs text-white/80">
                 {doc.trainingRecommendations.map((item, i) => (
                   <li key={i}>• {item}</li>
                 ))}
@@ -180,10 +193,10 @@ export function NutritionDocCard() {
 
           {doc.nutritionHighlights.length > 0 && (
             <div>
-              <p className="mb-1 text-[11px] font-semibold uppercase tracking-wide text-zinc-400">
-                Pontos da dieta / meta
+              <p className="mb-1 text-[11px] font-semibold uppercase tracking-wider text-[#8E8E93]">
+                Pontos da dieta
               </p>
-              <ul className="space-y-1 text-xs text-zinc-300">
+              <ul className="space-y-1 text-xs text-white/80">
                 {doc.nutritionHighlights.map((item, i) => (
                   <li key={i}>• {item}</li>
                 ))}
@@ -196,23 +209,23 @@ export function NutritionDocCard() {
               type="button"
               disabled={aiBusy || !hasApiKey}
               onClick={() => regenerateWeeklyPlan(true)}
-              className="flex flex-1 items-center justify-center gap-1.5 rounded-xl bg-emerald-500 py-2 text-xs font-bold text-zinc-950 active:scale-95 disabled:opacity-40"
+              className="flex min-h-11 flex-1 items-center justify-center gap-1.5 rounded-full bg-[#30D158] text-[15px] font-semibold text-black active:scale-95 disabled:opacity-40"
             >
-              <Sparkles className="h-3.5 w-3.5" />
-              {aiBusy ? 'Atualizando...' : 'Atualizar treino com isso'}
+              <Sparkles className="h-4 w-4" />
+              {aiBusy ? 'Atualizando…' : 'Atualizar treino'}
             </button>
             <button
               type="button"
               disabled={aiBusy || !hasApiKey}
               onClick={() => fileInputRef.current?.click()}
-              className="rounded-xl border border-zinc-700 bg-zinc-900 px-3 py-2 text-xs font-semibold text-zinc-300 active:scale-95"
+              className="min-h-11 rounded-full bg-[#3A3A3C] px-5 text-[15px] font-semibold text-white active:scale-95 disabled:opacity-40"
             >
               Trocar
             </button>
             <input
               ref={fileInputRef}
               type="file"
-              accept=".pdf,image/*,.txt"
+              accept=".pdf,image/*,.heic,.txt"
               onChange={handleFileChange}
               className="hidden"
             />

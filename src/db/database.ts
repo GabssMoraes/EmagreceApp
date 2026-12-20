@@ -34,11 +34,19 @@ export const DEFAULT_INACTIVITY_RULES = {
 
 export async function getOrCreateSettings(): Promise<AppSettings> {
   const existing = await db.settings.get('default');
-  if (existing) return existing;
+  if (existing) {
+    // Migra automaticamente modelos 2.5 descontinuados para modo automático (último Flash + fallback)
+    if (!existing.geminiModel || existing.geminiModel.includes('2.5')) {
+      const migrated: AppSettings = { ...existing, geminiModel: 'auto' };
+      await db.settings.put(migrated);
+      return migrated;
+    }
+    return existing;
+  }
   const fresh: AppSettings = {
     id: 'default',
     geminiApiKey: '',
-    geminiModel: 'gemini-2.5-flash',
+    geminiModel: 'auto',
     lastMotivationMessage: '',
     lastMotivationDate: null
   };

@@ -49,6 +49,18 @@ export interface NutritionContext {
   nutritionHighlights: string[];
 }
 
+export interface NextWorkoutGuidance {
+  generatedAt: string;
+  source: 'gemini' | 'local';
+  nextWorkoutLabel: string;
+  recommendedDateTimeIso: string;
+  recommendedLabel: string;
+  deadlineDateTimeIso: string;
+  deadlineLabel: string;
+  recoveryHours: number;
+  aiReason: string;
+}
+
 export interface UserProfile {
   id: string; // 'default'
   name: string;
@@ -61,6 +73,7 @@ export interface UserProfile {
   equipment: EquipmentAccess;
   limitations: string;
   nutritionContext?: NutritionContext | null;
+  nextWorkoutGuidance?: NextWorkoutGuidance | null;
   levelId: TrainingLevelId;
   xp: number;
   streakDays: number;

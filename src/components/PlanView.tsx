@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { PlayCircle, RefreshCw, Repeat, Sparkles } from 'lucide-react';
+import { Play, RefreshCw, Repeat, Sparkles } from 'lucide-react';
 import { useAppStore } from '../store/useAppStore';
 import type { PlannedExercise } from '../types';
 import { ExerciseVideoModal } from './ExerciseVideoModal';
@@ -12,15 +12,18 @@ export function PlanView() {
   const regenerateWeeklyPlan = useAppStore((s) => s.regenerateWeeklyPlan);
   const swapExerciseInPlan = useAppStore((s) => s.swapExerciseInPlan);
 
+  const [selectedDayIdx, setSelectedDayIdx] = useState(0);
   const [videoExercise, setVideoExercise] = useState<PlannedExercise | null>(null);
 
   if (!currentPlan) return null;
 
   const hasApiKey = Boolean(settings?.geminiApiKey);
+  const safeIdx = Math.min(selectedDayIdx, Math.max(0, currentPlan.days.length - 1));
+  const selectedDay = currentPlan.days[safeIdx];
 
   const handleSwap = async (dayId: string, idx: number, name: string) => {
     const reason = window.prompt(
-      `Por que quer trocar "${name}"? (ex: máquina ocupada, desconforto no ombro)`,
+      `Por que quer trocar "${name}"? (ex: máquina ocupada, desconforto)`,
       'Máquina ocupada'
     );
     if (reason === null) return;
@@ -28,17 +31,23 @@ export function PlanView() {
   };
 
   return (
-    <div className="space-y-5 pb-28">
+    <div className="space-y-6 pb-28">
       <div>
-        <h1 className="text-2xl font-bold text-white">Plano da Semana</h1>
-        <p className="mt-1 text-xs text-zinc-400">{currentPlan.summary}</p>
+        <p className="text-[11px] font-semibold uppercase tracking-wider text-[#8E8E93]">
+          {currentPlan.splitName}
+        </p>
+        <h1 className="mt-0.5 text-[34px] font-bold leading-none tracking-tight text-white">
+          Plano
+        </h1>
+        <p className="mt-2 text-sm leading-relaxed text-[#8E8E93]">{currentPlan.summary}</p>
       </div>
 
-      <div className="flex gap-2">
+      {/* Botões principais */}
+      <div className="flex gap-2.5">
         <button
           onClick={() => regenerateWeeklyPlan(true)}
           disabled={aiBusy || !hasApiKey}
-          className="flex flex-1 items-center justify-center gap-2 rounded-2xl bg-emerald-500 px-4 py-3 text-xs font-bold text-zinc-950 active:scale-[0.98] disabled:opacity-40"
+          className="flex flex-1 items-center justify-center gap-2 rounded-full bg-[#30D158] py-3.5 text-sm font-semibold text-black active:scale-[0.98] disabled:opacity-40"
         >
           <Sparkles className={`h-4 w-4 ${aiBusy ? 'animate-spin' : ''}`} />
           {aiBusy ? 'Gerando...' : 'Gerar com Gemini'}
@@ -46,70 +55,81 @@ export function PlanView() {
         <button
           onClick={() => regenerateWeeklyPlan(false)}
           disabled={aiBusy}
-          className="flex items-center justify-center gap-1.5 rounded-2xl border border-zinc-700 bg-zinc-900 px-3.5 py-3 text-xs font-semibold text-zinc-200 active:scale-[0.98]"
+          className="flex items-center justify-center gap-1.5 rounded-full bg-[#1C1C1E] px-4 py-3.5 text-sm font-semibold text-white active:scale-[0.98]"
         >
-          <RefreshCw className="h-4 w-4" />
+          <RefreshCw className="h-4 w-4 text-[#8E8E93]" />
           Offline
         </button>
       </div>
 
       {!hasApiKey && (
-        <p className="rounded-xl border border-zinc-800 bg-zinc-900/70 p-3 text-xs text-zinc-400">
-          Cole sua chave da API Gemini na aba <strong>Ajustes</strong> para deixar a IA montar e
-          personalizar seus treinos toda semana.
+        <p className="rounded-2xl bg-[#1C1C1E] p-3.5 text-xs leading-relaxed text-[#8E8E93]">
+          Adicione sua chave Gemini na aba <strong className="text-white">Ajustes</strong> para
+          montar treinos personalizados com a IA.
         </p>
       )}
 
-      <NutritionDocCard />
+      {/* Seletor de Dia estilo iOS */}
+      <div className="space-y-3">
+        <div className="no-scrollbar flex gap-1.5 overflow-x-auto rounded-2xl bg-[#1C1C1E] p-1">
+          {currentPlan.days.map((day, idx) => (
+            <button
+              key={day.id}
+              onClick={() => setSelectedDayIdx(idx)}
+              className={`flex-1 whitespace-nowrap rounded-xl px-3 py-2 text-xs font-semibold transition ${
+                safeIdx === idx ? 'bg-[#2C2C2E] text-white shadow' : 'text-[#8E8E93]'
+              }`}
+            >
+              {day.dayLabel}
+            </button>
+          ))}
+        </div>
 
-      <div className="space-y-4">
-        {currentPlan.days.map((day) => (
-          <div
-            key={day.id}
-            className="rounded-3xl border border-zinc-800 bg-zinc-900 p-4"
-          >
-            <div className="mb-3">
-              <h2 className="text-base font-bold text-white">{day.dayLabel}</h2>
-              <p className="text-xs text-emerald-400">{day.focus}</p>
+        {selectedDay && (
+          <div className="ios-card overflow-hidden">
+            <div className="border-b border-white/10 px-4 py-3.5">
+              <h2 className="text-[17px] font-bold text-white">{selectedDay.dayLabel}</h2>
+              <p className="text-xs font-medium text-[#30D158]">{selectedDay.focus}</p>
             </div>
 
-            <div className="space-y-2.5">
-              {day.exercises.map((ex, idx) => (
+            <div className="ios-grouped-divider">
+              {selectedDay.exercises.map((ex, idx) => (
                 <div
                   key={`${ex.exerciseId}-${idx}`}
-                  className="rounded-2xl bg-zinc-950 p-3"
+                  className="flex items-center justify-between gap-3 px-4 py-3.5"
                 >
-                  <div className="flex items-start justify-between gap-2">
-                    <div>
-                      <p className="text-sm font-semibold text-zinc-100">{ex.name}</p>
-                      <p className="text-xs text-zinc-400">
-                        {ex.sets} séries × {ex.repMin}–{ex.repMax} reps • {ex.restSeconds}s descanso
-                      </p>
-                    </div>
-                    <div className="flex items-center gap-1.5">
-                      <button
-                        onClick={() => setVideoExercise(ex)}
-                        className="rounded-lg bg-zinc-800 p-2 text-red-400 active:scale-95"
-                        title="Ver vídeo e execução"
-                      >
-                        <PlayCircle className="h-4 w-4" />
-                      </button>
-                      <button
-                        onClick={() => handleSwap(day.id, idx, ex.name)}
-                        disabled={aiBusy}
-                        className="rounded-lg bg-zinc-800 p-2 text-zinc-300 active:scale-95 disabled:opacity-40"
-                        title="Trocar exercício"
-                      >
-                        <Repeat className="h-4 w-4" />
-                      </button>
-                    </div>
+                  <div className="min-w-0">
+                    <p className="truncate text-[15px] font-semibold text-white">{ex.name}</p>
+                    <p className="text-xs text-[#8E8E93]">
+                      {ex.sets} séries • {ex.repMin}–{ex.repMax} reps • {ex.restSeconds}s
+                    </p>
+                  </div>
+                  <div className="flex shrink-0 items-center gap-1.5">
+                    <button
+                      onClick={() => setVideoExercise(ex)}
+                      className="flex h-9 w-9 items-center justify-center rounded-full bg-[#0A84FF]/15 text-[#0A84FF] active:scale-90"
+                      title="Ver vídeo e como fazer"
+                    >
+                      <Play className="h-4 w-4 fill-current" />
+                    </button>
+                    <button
+                      onClick={() => handleSwap(selectedDay.id, idx, ex.name)}
+                      disabled={aiBusy}
+                      className="flex h-9 w-9 items-center justify-center rounded-full bg-[#2C2C2E] text-[#8E8E93] active:scale-90 disabled:opacity-40"
+                      title="Trocar exercício"
+                    >
+                      <Repeat className="h-4 w-4" />
+                    </button>
                   </div>
                 </div>
               ))}
             </div>
           </div>
-        ))}
+        )}
       </div>
+
+      {/* Documento da Nutricionista */}
+      <NutritionDocCard />
 
       {videoExercise && (
         <ExerciseVideoModal

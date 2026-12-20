@@ -1,18 +1,29 @@
 import { useState } from 'react';
 import {
   AlertTriangle,
+  CalendarClock,
+  ChevronRight,
+  Clock,
   Flame,
   Play,
-  PlayCircle,
   RefreshCw,
   ShieldAlert,
-  Sparkles,
-  Trophy
+  Sparkles
 } from 'lucide-react';
 import { getLevelById, getNextLevel } from '../engine/trainingEngine';
 import { useAppStore } from '../store/useAppStore';
 import type { PlannedExercise } from '../types';
 import { ExerciseVideoModal } from './ExerciseVideoModal';
+
+function formatTodayLabel() {
+  return new Intl.DateTimeFormat('pt-BR', {
+    weekday: 'long',
+    day: 'numeric',
+    month: 'short'
+  })
+    .format(new Date())
+    .toUpperCase();
+}
 
 export function TodayView() {
   const profile = useAppStore((s) => s.profile);
@@ -38,11 +49,15 @@ export function TodayView() {
     ? Math.min(
         100,
         Math.max(
-          0,
+          5,
           Math.round(((profile.xp - level.minXp) / (nextLevel.minXp - level.minXp)) * 100)
         )
       )
     : 100;
+
+  const ringRadius = 30;
+  const ringCircumference = 2 * Math.PI * ringRadius;
+  const ringOffset = ringCircumference * (1 - xpProgress / 100);
 
   const safeIndex = Math.min(selectedDayIndex, currentPlan.days.length - 1);
   const todayWorkout = currentPlan.days[safeIndex];
@@ -50,175 +65,211 @@ export function TodayView() {
   const motivationText =
     settings?.lastMotivationMessage ||
     currentPlan.aiMotivation ||
-    inactivity?.message ||
-    'Bora treinar! Cada série conta.';
+    'Bora treinar! Cada série limpa te aproxima do seu objetivo.';
 
   const isWarning =
     inactivity &&
     (inactivity.status === 'warning' ||
       inactivity.status === 'regressed_1' ||
       inactivity.status === 'regressed_2');
+  // Readaptação e alerta de pausa contam a mesma história: mostra só um aviso
+  const showReadaptation = profile.readaptationWorkoutsRemaining > 0 && !isWarning;
 
   return (
-    <div className="space-y-5 pb-28">
-      {/* Header */}
-      <div className="flex items-center justify-between">
+    <div className="space-y-6 pb-28">
+      {/* Cabeçalho estilo Apple Fitness */}
+      <div className="flex items-end justify-between">
         <div>
-          <p className="text-xs font-medium text-zinc-400">Fala, {profile.name}!</p>
-          <h1 className="text-2xl font-bold text-white">Treino de Hoje</h1>
+          <p className="text-[11px] font-semibold tracking-wider text-[#8E8E93]">
+            {formatTodayLabel()}
+          </p>
+          <h1 className="mt-0.5 text-[34px] font-bold leading-none tracking-tight text-white">
+            Hoje
+          </h1>
         </div>
-        <div className="flex items-center gap-1.5 rounded-full border border-orange-500/30 bg-orange-500/10 px-3 py-1.5 text-sm font-bold text-orange-400">
-          <Flame className="h-4 w-4" />
-          {profile.streakDays}d
+        <div className="flex items-center gap-1.5 rounded-full bg-[#1C1C1E] px-3.5 py-1.5 text-sm font-semibold text-[#FF9F0A]">
+          <Flame className="h-4 w-4 fill-current" />
+          {profile.streakDays} {profile.streakDays === 1 ? 'dia' : 'dias'}
         </div>
       </div>
 
-      {/* Card de Nível */}
-      <div className="rounded-2xl border border-zinc-800 bg-zinc-900 p-4">
-        <div className="flex items-center justify-between">
-          <div className="flex items-center gap-2.5">
-            <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-emerald-500/15 text-emerald-400">
-              <Trophy className="h-5 w-5" />
-            </div>
-            <div>
-              <p className="text-xs text-zinc-400">Seu nível atual</p>
-              <p className="text-base font-bold text-white">{level.label}</p>
-            </div>
-          </div>
-          <div className="text-right">
-            <p className="text-sm font-bold text-emerald-400">{profile.xp} XP</p>
-            {nextLevel && (
-              <p className="text-[11px] text-zinc-500">
-                Próx.: {nextLevel.label} ({nextLevel.minXp} XP)
-              </p>
-            )}
-          </div>
+      {/* Card de Nível com Anel de Atividade */}
+      <div className="ios-card flex items-center gap-4 p-4">
+        <div className="relative flex h-20 w-20 shrink-0 items-center justify-center">
+          <svg className="h-20 w-20 -rotate-90" viewBox="0 0 76 76">
+            <circle
+              cx="38"
+              cy="38"
+              r={ringRadius}
+              fill="none"
+              stroke="rgba(48,209,88,0.18)"
+              strokeWidth="7"
+            />
+            <circle
+              cx="38"
+              cy="38"
+              r={ringRadius}
+              fill="none"
+              stroke="#30D158"
+              strokeWidth="7"
+              strokeLinecap="round"
+              strokeDasharray={ringCircumference}
+              strokeDashoffset={ringOffset}
+            />
+          </svg>
+          <span className="absolute text-xs font-bold text-white">{xpProgress}%</span>
         </div>
-        <div className="mt-3 h-2 w-full overflow-hidden rounded-full bg-zinc-800">
-          <div
-            className="h-full rounded-full bg-gradient-to-r from-emerald-500 to-teal-300 transition-all"
-            style={{ width: `${xpProgress}%` }}
-          />
+
+        <div className="min-w-0 flex-1">
+          <p className="text-xs font-medium text-[#8E8E93]">Seu nível</p>
+          <p className="truncate text-xl font-bold tracking-tight text-white">{level.label}</p>
+          <p className="mt-0.5 text-xs text-[#30D158]">
+            {profile.xp} XP
+            {nextLevel ? ` • faltam ${Math.max(0, nextLevel.minXp - profile.xp)} XP` : ' • Nível Máximo'}
+          </p>
         </div>
-        {profile.readaptationWorkoutsRemaining > 0 && (
-          <div className="mt-3 flex items-center gap-2 rounded-xl border border-amber-500/30 bg-amber-500/10 px-3 py-2 text-xs text-amber-200">
-            <ShieldAlert className="h-4 w-4 shrink-0 text-amber-400" />
-            <span>
-              Modo readaptação ativo ({profile.readaptationWorkoutsRemaining} treino(s) restante(s)):
-              cargas ~10% mais leves para voltar sem lesão.
-            </span>
-          </div>
-        )}
       </div>
 
-      {/* Alerta de Inatividade / Regressão */}
+      {showReadaptation && (
+        <div className="flex items-start gap-3 rounded-2xl bg-[#FF9F0A]/15 p-4 text-[13px] text-[#FFD60A]">
+          <ShieldAlert className="mt-0.5 h-5 w-5 shrink-0 text-[#FF9F0A]" />
+          <p className="leading-snug">
+            <strong>Readaptação:</strong> {profile.readaptationWorkoutsRemaining}{' '}
+            {profile.readaptationWorkoutsRemaining === 1 ? 'treino' : 'treinos'} com carga ~10% menor.
+          </p>
+        </div>
+      )}
+
       {isWarning && inactivity && (
-        <div className="rounded-2xl border border-red-500/40 bg-red-500/10 p-4">
-          <div className="flex items-start gap-2.5">
-            <AlertTriangle className="mt-0.5 h-5 w-5 shrink-0 text-red-400" />
-            <div>
-              <p className="text-sm font-bold text-red-300">
-                {inactivity.status === 'warning'
-                  ? 'Alerta de perdas por inatividade'
-                  : 'Regressão de nível por pausa'}
-              </p>
-              <p className="mt-1 text-xs leading-relaxed text-red-100/90">
-                {inactivity.message}
-              </p>
-            </div>
+        <div className="flex items-start gap-3 rounded-2xl bg-[#FF453A]/15 p-4 text-[13px] text-[#FF6961]">
+          <AlertTriangle className="mt-0.5 h-5 w-5 shrink-0 text-[#FF453A]" />
+          <div>
+            <p className="font-semibold text-white">
+              {inactivity.status === 'warning'
+                ? 'Atenção: risco de perdas'
+                : 'Nível reduzido por pausa'}
+            </p>
+            <p className="mt-1 leading-snug">{inactivity.message}</p>
           </div>
         </div>
       )}
 
-      {/* Motivação da IA */}
-      <div className="rounded-2xl border border-emerald-500/20 bg-gradient-to-br from-emerald-500/10 via-zinc-900 to-zinc-900 p-4">
-        <div className="mb-2 flex items-center justify-between">
-          <div className="flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wide text-emerald-400">
+      {/* Frase da Coach IA */}
+      <div className="ios-card p-4">
+        <div className="mb-1.5 flex min-h-6 items-center justify-between">
+          <span className="flex items-center gap-1.5 text-xs font-semibold text-[#30D158]">
             <Sparkles className="h-3.5 w-3.5" />
-            Coach Gemini
-          </div>
+            Coach IA
+          </span>
           {settings?.geminiApiKey && (
             <button
               onClick={refreshDailyMotivation}
               disabled={aiBusy}
-              className="flex items-center gap-1 text-xs text-zinc-400 active:text-white disabled:opacity-50"
+              className="-mr-2 flex min-h-11 items-center gap-1 px-2 text-[13px] font-medium text-[#0A84FF] active:opacity-50 disabled:opacity-40"
             >
               <RefreshCw className={`h-3.5 w-3.5 ${aiBusy ? 'animate-spin' : ''}`} />
-              Nova frase
+              Atualizar
             </button>
           )}
         </div>
-        <p className="text-sm leading-relaxed text-zinc-100">{motivationText}</p>
+        <p className="-mt-1.5 text-[15px] leading-relaxed text-white/90">{motivationText}</p>
       </div>
 
-      {/* Seletor de Treino do Dia */}
-      <div>
-        <div className="mb-2.5 flex items-center justify-between">
-          <h2 className="text-sm font-semibold text-zinc-300">Escolha o treino</h2>
-          <span className="text-xs text-zinc-500">{currentPlan.splitName}</span>
+      {/* Seção do Treino */}
+      <div className="space-y-3">
+        <div className="flex items-center justify-between">
+          <h2 className="shrink-0 text-[22px] font-bold tracking-tight text-white">Próximo Treino</h2>
+          <span className="truncate pl-3 text-[13px] text-[#8E8E93]">{currentPlan.splitName}</span>
         </div>
-        <div className="flex gap-2 overflow-x-auto pb-1">
-          {currentPlan.days.map((day, idx) => (
-            <button
-              key={day.id}
-              onClick={() => setSelectedDayIndex(idx)}
-              className={`shrink-0 rounded-xl border px-3.5 py-2 text-xs font-semibold transition ${
-                safeIndex === idx
-                  ? 'border-emerald-500 bg-emerald-500/15 text-emerald-300'
-                  : 'border-zinc-800 bg-zinc-900 text-zinc-400'
-              }`}
-            >
-              {day.dayLabel}
-            </button>
-          ))}
-        </div>
-      </div>
 
-      {/* Card do Treino Selecionado */}
-      {todayWorkout && (
-        <div className="rounded-3xl border border-zinc-800 bg-zinc-900 p-4">
-          <div className="mb-4 flex items-start justify-between gap-3">
-            <div>
-              <h3 className="text-lg font-bold text-white">{todayWorkout.dayLabel}</h3>
-              <p className="text-xs text-zinc-400">{todayWorkout.focus}</p>
+        {/* Segmented Control iOS */}
+        {profile.nextWorkoutGuidance && !isWarning && (
+          <div className="grid grid-cols-2 gap-2.5">
+            <div className="ios-card px-3.5 py-3">
+              <p className="flex items-center gap-1 text-[11px] font-semibold uppercase tracking-wider text-[#30D158]">
+                <CalendarClock className="h-3.5 w-3.5" />
+                Ideal
+              </p>
+              <p className="mt-1 text-[13px] font-semibold leading-snug text-white">
+                {profile.nextWorkoutGuidance.recommendedLabel}
+              </p>
             </div>
-            <span className="rounded-full bg-zinc-800 px-2.5 py-1 text-xs text-zinc-300">
-              {todayWorkout.exercises.length} exercícios
-            </span>
+            <div className="ios-card px-3.5 py-3">
+              <p className="flex items-center gap-1 text-[11px] font-semibold uppercase tracking-wider text-[#FF9F0A]">
+                <Clock className="h-3.5 w-3.5" />
+                Prazo limite
+              </p>
+              <p className="mt-1 text-[13px] font-semibold leading-snug text-[#FFD60A]">
+                {profile.nextWorkoutGuidance.deadlineLabel}
+              </p>
+            </div>
           </div>
+        )}
 
-          <div className="mb-5 space-y-2.5">
-            {todayWorkout.exercises.map((ex, i) => (
-              <div
-                key={`${ex.exerciseId}-${i}`}
-                className="flex items-center justify-between gap-2 rounded-2xl bg-zinc-950/80 p-3"
+        <div className="no-scrollbar flex gap-1.5 overflow-x-auto rounded-2xl bg-[#1C1C1E] p-1">
+          {currentPlan.days.map((day, idx) => {
+            const active = safeIndex === idx;
+            return (
+              <button
+                key={day.id}
+                onClick={() => setSelectedDayIndex(idx)}
+                className={`flex-1 whitespace-nowrap rounded-xl px-3 py-2 text-[13px] font-semibold transition active:scale-95 ${
+                  active ? 'bg-[#2C2C2E] text-white shadow' : 'text-[#8E8E93]'
+                }`}
               >
-                <div className="min-w-0">
-                  <p className="truncate text-sm font-semibold text-zinc-100">{ex.name}</p>
-                  <p className="text-xs text-zinc-400">
-                    {ex.sets} séries × {ex.repMin}–{ex.repMax} reps • descanso {ex.restSeconds}s
-                  </p>
-                </div>
-                <button
-                  onClick={() => setVideoExercise(ex)}
-                  className="flex shrink-0 items-center gap-1 rounded-xl bg-zinc-800 px-2.5 py-1.5 text-xs font-medium text-zinc-200 active:scale-95"
-                >
-                  <PlayCircle className="h-3.5 w-3.5 text-red-400" />
-                  Vídeo
-                </button>
-              </div>
-            ))}
-          </div>
-
-          <button
-            onClick={() => startWorkout(todayWorkout)}
-            className="flex w-full items-center justify-center gap-2 rounded-2xl bg-emerald-500 py-4 text-base font-bold text-zinc-950 shadow-lg shadow-emerald-500/20 active:scale-[0.98]"
-          >
-            <Play className="h-5 w-5 fill-current" />
-            Começar {todayWorkout.dayLabel}
-          </button>
+                {day.dayLabel}
+              </button>
+            );
+          })}
         </div>
-      )}
+
+        {/* Lista limpa de exercícios do treino */}
+        {todayWorkout && (
+          <div className="ios-card overflow-hidden">
+            <div className="border-b border-white/10 px-4 py-3.5">
+              <p className="text-[17px] font-bold text-white">{todayWorkout.focus}</p>
+              <p className="mt-0.5 text-[13px] text-[#8E8E93]">
+                {todayWorkout.exercises.length} exercícios
+              </p>
+            </div>
+
+            <div className="ios-grouped-divider">
+              {todayWorkout.exercises.map((ex, i) => (
+                <button
+                  key={`${ex.exerciseId}-${i}`}
+                  type="button"
+                  onClick={() => setVideoExercise(ex)}
+                  className="flex w-full items-center justify-between gap-3 px-4 py-3.5 text-left transition active:bg-white/5"
+                >
+                  <div className="flex min-w-0 items-center gap-3">
+                    <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-[#2C2C2E] text-xs font-bold text-white">
+                      {i + 1}
+                    </span>
+                    <div className="min-w-0">
+                      <p className="truncate text-[15px] font-semibold text-white">{ex.name}</p>
+                      <p className="text-[13px] tabular-nums text-[#8E8E93]">
+                        {ex.sets} × {ex.repMin}–{ex.repMax} · {ex.restSeconds}s
+                      </p>
+                    </div>
+                  </div>
+                  <ChevronRight className="h-4 w-4 shrink-0 text-[#636366]" />
+                </button>
+              ))}
+            </div>
+
+            <div className="p-4 pt-3">
+              <button
+                onClick={() => startWorkout(todayWorkout)}
+                disabled={todayWorkout.exercises.length === 0}
+                className="flex w-full items-center justify-center gap-2 rounded-full bg-[#30D158] py-4 text-[17px] font-semibold text-black transition active:scale-[0.98] disabled:opacity-40"
+              >
+                <Play className="h-5 w-5 fill-current" />
+                Iniciar {todayWorkout.dayLabel}
+              </button>
+            </div>
+          </div>
+        )}
+      </div>
 
       {videoExercise && (
         <ExerciseVideoModal

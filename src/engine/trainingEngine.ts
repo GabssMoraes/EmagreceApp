@@ -7,11 +7,13 @@ import type {
   LevelDefinition,
   LoadProgressionRecommendation,
   LoggedSet,
+  NextWorkoutGuidance,
   PlannedExercise,
   PlannedWorkoutDay,
   TrainingLevelId,
   UserProfile,
-  WeeklyPlan
+  WeeklyPlan,
+  WorkoutSession
 } from '../types';
 
 export const LEVELS: LevelDefinition[] = [
@@ -662,5 +664,104 @@ export function buildFallbackWeeklyPlan(profile: UserProfile): WeeklyPlan {
       'Consistência vence intensidade isolada. Foque na técnica limpa hoje e deixe o app guiar suas cargas!',
     source: 'local',
     days
+  };
+}
+
+function capitalizeFirst(text: string): string {
+  return text ? text.charAt(0).toUpperCase() + text.slice(1) : text;
+}
+
+function formatDayAndTimePtBr(target: Date, reference: Date, prefix?: string): string {
+  const sameYearMonthDay = (a: Date, b: Date) =>
+    a.getFullYear() === b.getFullYear() &&
+    a.getMonth() === b.getMonth() &&
+    a.getDate() === b.getDate();
+
+  const tomorrow = new Date(reference);
+  tomorrow.setDate(tomorrow.getDate() + 1);
+
+  const dayMonth = `${String(target.getDate()).padStart(2, '0')}/${String(target.getMonth() + 1).padStart(2, '0')}`;
+  const weekday = sameYearMonthDay(target, tomorrow)
+    ? 'Amanhã'
+    : capitalizeFirst(
+        new Intl.DateTimeFormat('pt-BR', { weekday: 'short' })
+          .format(target)
+          .replace('.', '')
+      );
+  const time = `${String(target.getHours()).padStart(2, '0')}:${String(target.getMinutes()).padStart(2, '0')}`;
+  return `${weekday}, ${dayMonth} ${prefix ?? 'às'} ${time}`;
+}
+
+export function buildFallbackNextWorkoutGuidance(
+  profile: UserProfile,
+  finishedSession: WorkoutSession,
+  nextPlanDay: PlannedWorkoutDay | null,
+  now = new Date()
+): NextWorkoutGuidance {
+  const allSets = finishedSession.exercises.flatMap((e) => e.sets);
+  const avgRpe =
+    allSets.length > 0
+      ? allSets.reduce((sum, s) => sum + s.rpe, 0) / allSets.length
+      : 7.5;
+  const hadPain = allSets.some((s) => s.hadPain);
+
+  // Define quantos dias descansar para recuperação ótima
+  let restDays = 2;
+  if (profile.daysPerWeek >= 5) {
+    restDays = avgRpe >= 9 || hadPain ? 2 : 1;
+  } else if (profile.daysPerWeek === 4) {
+    const finishedRegions = new Set(finishedSession.exercises.map((e) => e.bodyRegion));
+    const nextRegions = new Set((nextPlanDay?.exercises ?? []).map((e) => e.bodyRegion));
+    const sharesRegion =
+      finishedRegions.size > 0 &&
+      [...finishedRegions].some((r) => r !== 'core' && nextRegions.has(r));
+    restDays = sharesRegion || avgRpe >= 8.8 || hadPain ? 2 : 1;
+  } else if (profile.daysPerWeek === 3) {
+    restDays = 2;
+  } else {
+    restDays = 3;
+  }
+
+  // Melhor horário: respeita o horário que o aluno costuma treinar (arredondado para 30 min, janela 06:00–21:00)
+  const started = new Date(finishedSession.startedAt);
+  const baseHour = Number.isNaN(started.getTime()) ? now.getHours() : started.getHours();
+  const baseMin = Number.isNaN(started.getTime()) ? now.getMinutes() : started.getMinutes();
+  let suggestedMinutes = Math.round((baseHour * 60 + baseMin) / 30) * 30;
+  if (suggestedMinutes < 6 * 60) suggestedMinutes = 7 * 60;
+  if (suggestedMinutes > 21 * 60) suggestedMinutes = 19 * 60;
+
+  const recommended = new Date(now);
+  recommended.setDate(recommended.getDate() + restDays);
+  recommended.setHours(Math.floor(suggestedMinutes / 60), suggestedMinutes % 60, 0, 0);
+
+  // Prazo limite sem perder sequência/XP (1 dia antes do warningDays, às 23:59)
+  const maxSafeDays = Math.max(restDays + 1, profile.inactivityRules.warningDays - 1);
+  const deadline = new Date(now);
+  deadline.setDate(deadline.getDate() + maxSafeDays);
+  deadline.setHours(23, 59, 0, 0);
+
+  const recoveryHours = Math.max(
+    24,
+    Math.round((recommended.getTime() - now.getTime()) / (1000 * 60 * 60))
+  );
+  const nextWorkoutLabel = nextPlanDay
+    ? `${nextPlanDay.dayLabel} · ${nextPlanDay.focus}`
+    : 'Próximo treino do plano';
+
+  const aiReason =
+    restDays === 1
+      ? `Como o próximo treino alterna o foco e sua meta é ${profile.daysPerWeek}x/semana, 24h bastam para recuperar bem. Não passe do prazo limite para manter seus ganhos e sua sequência.`
+      : `${restDays * 24}h de recuperação garantem músculos e articulações prontos para evoluir carga. Treine antes do prazo limite para não perder ritmo nem XP.`;
+
+  return {
+    generatedAt: now.toISOString(),
+    source: 'local',
+    nextWorkoutLabel,
+    recommendedDateTimeIso: recommended.toISOString(),
+    recommendedLabel: formatDayAndTimePtBr(recommended, now, 'às'),
+    deadlineDateTimeIso: deadline.toISOString(),
+    deadlineLabel: formatDayAndTimePtBr(deadline, now, 'até'),
+    recoveryHours,
+    aiReason
   };
 }
