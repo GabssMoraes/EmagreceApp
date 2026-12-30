@@ -61,6 +61,18 @@ export interface NextWorkoutGuidance {
   aiReason: string;
 }
 
+export interface WeightEntry {
+  date: string; // YYYY-MM-DD
+  weightKg: number;
+}
+
+export interface WeeklyAiReview {
+  generatedAt: string;
+  source: 'gemini' | 'local';
+  highlights: string[];
+  adjustment: string;
+}
+
 export interface UserProfile {
   id: string; // 'default'
   name: string;
@@ -68,12 +80,15 @@ export interface UserProfile {
   daysPerWeek: number; // 2..6
   minutesPerWorkout: number; // 30..120
   weightKg: number;
+  weightHistory?: WeightEntry[];
   heightCm: number;
   age: number;
   equipment: EquipmentAccess;
   limitations: string;
+  exerciseNotes?: Record<string, string>;
   nutritionContext?: NutritionContext | null;
   nextWorkoutGuidance?: NextWorkoutGuidance | null;
+  weeklyAiReview?: WeeklyAiReview | null;
   levelId: TrainingLevelId;
   xp: number;
   streakDays: number;
@@ -175,6 +190,8 @@ export interface WorkoutSession {
   totalVolumeKg: number;
   xpEarned: number;
   wasReadaptation: boolean;
+  cardioCompleted?: { exercise: string; durationMinutes: number } | null;
+  prCount?: number;
 }
 
 export interface AppSettings {

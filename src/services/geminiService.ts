@@ -2,10 +2,12 @@ import { GoogleGenAI } from '@google/genai';
 import { EXERCISE_CATALOG, findCatalogExercise } from '../data/exerciseCatalog';
 import {
   buildCardioPlanForDay,
+  buildFallbackWeeklyReview,
   calculateRestSeconds,
   getGoalTargets,
   getLevelById,
-  getTodayIsoDate
+  getTodayIsoDate,
+  getWeeklyProgress
 } from '../engine/trainingEngine';
 import type {
   CardioPlan,
@@ -15,6 +17,7 @@ import type {
   PlannedExercise,
   PlannedWorkoutDay,
   UserProfile,
+  WeeklyAiReview,
   WeeklyPlan,
   WorkoutSession
 } from '../types';
@@ -540,5 +543,75 @@ Retorne APENAS JSON válido no formato:
     recommendedLabel: parsed.recommendedLabel?.trim() || baseGuidance.recommendedLabel,
     deadlineLabel: parsed.deadlineLabel?.trim() || baseGuidance.deadlineLabel,
     aiReason: parsed.aiReason?.trim() || baseGuidance.aiReason
+  };
+}
+
+export async function generateWeeklyReviewWithGemini(
+  apiKey: string,
+  model: string,
+  profile: UserProfile,
+  sessions: WorkoutSession[]
+): Promise<WeeklyAiReview> {
+  const fallback = buildFallbackWeeklyReview(profile, sessions);
+  if (!apiKey.trim()) {
+    return fallback;
+  }
+
+  const ai = new GoogleGenAI({ apiKey: apiKey.trim() });
+  const weekly = getWeeklyProgress(sessions, profile.daysPerWeek);
+  const recentText =
+    sessions.length === 0
+      ? 'Nenhum treino concluído ainda.'
+      : sessions
+          .slice(0, 8)
+          .map(
+            (s) =>
+              `${s.date}: ${s.dayLabel} (${s.focus}) | vol ${s.totalVolumeKg}kg | PRs ${s.prCount ?? 0} | cardio ${s.cardioCompleted ? `${s.cardioCompleted.durationMinutes}min` : 'não'}`
+          )
+          .join('\n');
+
+  const weightsText = (profile.weightHistory ?? [])
+    .slice(-8)
+    .map((w) => `${w.date}: ${w.weightKg}kg`)
+    .join(', ');
+
+  const prompt = `
+Você é o personal trainer IA do app IronAI fazendo um check-in semanal super objetivo para ${profile.name}.
+Dados:
+- Objetivo: ${getGoalTargets(profile.goal).label} | Nível: ${getLevelById(profile.levelId).label}
+- Meta semanal: ${weekly.completedCount} de ${weekly.target} treinos concluídos esta semana | Sequência: ${profile.streakDays} dias
+- Peso recente: ${weightsText || `${profile.weightKg}kg`}
+${profile.nutritionContext ? `- Nutricionista: ${profile.nutritionContext.extractedSummary}` : ''}
+- Últimos treinos:
+${recentText}
+
+Retorne APENAS JSON válido no formato:
+{
+  "highlights": [
+    "ponto positivo ou observação objetiva 1 (curta, 1 linha)",
+    "ponto positivo ou observação objetiva 2 (curta, 1 linha)"
+  ],
+  "adjustment": "1 ajuste prático e direto para aplicar nos próximos treinos (máximo 2 frases)."
+}
+`;
+
+  const response = await generateContentWithFallback(ai, model, {
+    contents: prompt,
+    config: { responseMimeType: 'application/json' }
+  });
+
+  const parsed = JSON.parse(extractJsonBlock(response.text ?? '')) as {
+    highlights?: string[];
+    adjustment?: string;
+  };
+
+  return {
+    generatedAt: new Date().toISOString(),
+    source: 'gemini',
+    highlights:
+      Array.isArray(parsed.highlights) && parsed.highlights.length > 0
+        ? parsed.highlights.slice(0, 3)
+        : fallback.highlights,
+    adjustment: parsed.adjustment?.trim() || fallback.adjustment
   };
 }

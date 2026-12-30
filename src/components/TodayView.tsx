@@ -3,6 +3,7 @@ import {
   AlertTriangle,
   BellPlus,
   CalendarClock,
+  Check,
   ChevronRight,
   Clock,
   Flame,
@@ -12,7 +13,12 @@ import {
   ShieldAlert,
   Sparkles
 } from 'lucide-react';
-import { buildCardioPlanForDay, getLevelById, getNextLevel } from '../engine/trainingEngine';
+import {
+  buildCardioPlanForDay,
+  getLevelById,
+  getNextLevel,
+  getWeeklyProgress
+} from '../engine/trainingEngine';
 import { useAppStore } from '../store/useAppStore';
 import type { PlannedExercise } from '../types';
 import { downloadWorkoutReminderIcs } from '../utils/calendarReminder';
@@ -64,6 +70,7 @@ export function TodayView() {
 
   const safeIndex = Math.min(selectedDayIndex, currentPlan.days.length - 1);
   const todayWorkout = currentPlan.days[safeIndex];
+  const weekly = getWeeklyProgress(sessions, profile.daysPerWeek);
   const todayCardio = todayWorkout
     ? todayWorkout.cardio ?? buildCardioPlanForDay(profile, todayWorkout.focus, safeIndex)
     : null;
@@ -133,6 +140,42 @@ export function TodayView() {
             {profile.xp} XP
             {nextLevel ? ` • faltam ${Math.max(0, nextLevel.minXp - profile.xp)} XP` : ' • Nível Máximo'}
           </p>
+        </div>
+      </div>
+
+      {/* Meta Semanal (Seg–Dom) */}
+      <div className="ios-card p-4">
+        <div className="mb-3 flex items-center justify-between">
+          <span className="text-xs font-semibold uppercase tracking-wider text-[#8E8E93]">
+            Meta da semana
+          </span>
+          <span className="text-xs font-bold tabular-nums text-[#30D158]">
+            {weekly.completedCount}/{weekly.target} {weekly.completedCount === 1 ? 'treino' : 'treinos'}
+          </span>
+        </div>
+        <div className="grid grid-cols-7 gap-1.5">
+          {weekly.days.map((d) => (
+            <div key={d.isoDate} className="flex flex-col items-center gap-1.5">
+              <div
+                className={`flex h-9 w-9 items-center justify-center rounded-full text-xs font-bold transition ${
+                  d.done
+                    ? 'bg-[#30D158] text-black'
+                    : d.isToday
+                      ? 'bg-[#2C2C2E] text-white ring-2 ring-[#30D158]'
+                      : 'bg-[#2C2C2E]/60 text-[#636366]'
+                }`}
+              >
+                {d.done ? <Check className="h-4 w-4" strokeWidth={2.75} /> : d.label}
+              </div>
+              <span
+                className={`text-[10px] font-medium ${
+                  d.isToday ? 'text-white' : 'text-[#636366]'
+                }`}
+              >
+                {d.label}
+              </span>
+            </div>
+          ))}
         </div>
       </div>
 

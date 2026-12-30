@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { createPortal } from 'react-dom';
 import {
   AlertTriangle,
   ArrowLeft,
@@ -10,13 +11,20 @@ import {
   Clock,
   Footprints,
   Minus,
+  Pause,
+  Pencil,
   Play,
   Plus,
+  Repeat,
+  RotateCcw,
   ShieldCheck,
   Sparkles,
   Trash2,
-  TrendingUp
+  TrendingUp,
+  Trophy,
+  X
 } from 'lucide-react';
+import { EXERCISE_CATALOG } from '../data/exerciseCatalog';
 import {
   buildCardioPlanForDay,
   calculateRestSeconds,
@@ -78,30 +86,118 @@ const RPE_OPTIONS = [
   { label: 'Máximo', value: 9.5 }
 ];
 
+const SWAP_REASONS = ['Máquina ocupada', 'Senti dor', 'Quero variar'];
+
 export function ActiveWorkoutView() {
   const profile = useAppStore((s) => s.profile);
   const activeWorkout = useAppStore((s) => s.activeWorkout);
   const updateActiveExercises = useAppStore((s) => s.updateActiveExercises);
+  const setActiveCardioCompleted = useAppStore((s) => s.setActiveCardioCompleted);
+  const swapExerciseInActiveWorkout = useAppStore((s) => s.swapExerciseInActiveWorkout);
+  const addExerciseToActiveWorkout = useAppStore((s) => s.addExerciseToActiveWorkout);
+  const saveExerciseNote = useAppStore((s) => s.saveExerciseNote);
+  const aiBusy = useAppStore((s) => s.aiBusy);
   const workoutSummary = useAppStore((s) => s.workoutSummary);
   const dismissWorkoutSummary = useAppStore((s) => s.dismissWorkoutSummary);
   const cancelWorkout = useAppStore((s) => s.cancelWorkout);
   const finishWorkout = useAppStore((s) => s.finishWorkout);
   const getLastWeightForExercise = useAppStore((s) => s.getLastWeightForExercise);
   const getPreviousTopRepStreak = useAppStore((s) => s.getPreviousTopRepStreak);
+  const getExerciseHistoryStats = useAppStore((s) => s.getExerciseHistoryStats);
 
   const [currentIdx, setCurrentIdx] = useState(0);
   // Chave por índice: o mesmo exercício pode aparecer 2x no dia sem compartilhar o formulário
   const [inputs, setInputs] = useState<Record<number, SetForm>>({});
   const [timer, setTimer] = useState<{ seconds: number; key: number } | null>(null);
   const [videoExercise, setVideoExercise] = useState<PlannedExercise | null>(null);
+  const [swapOpen, setSwapOpen] = useState(false);
+  const [customSwapReason, setCustomSwapReason] = useState('');
+  const [addExerciseOpen, setAddExerciseOpen] = useState(false);
+  const [addSearch, setAddSearch] = useState('');
+  const [editingNote, setEditingNote] = useState(false);
+  const [noteDraft, setNoteDraft] = useState('');
+  const [elapsedMin, setElapsedMin] = useState(0);
+  const [cardioEndAt, setCardioEndAt] = useState<number | null>(null);
+  const [cardioPausedSec, setCardioPausedSec] = useState<number | null>(null);
+  const [cardioNow, setCardioNow] = useState(() => Date.now());
   const [finishing, setFinishing] = useState(false);
 
   useEffect(() => {
     window.scrollTo({ top: 0, behavior: 'smooth' });
+    setEditingNote(false);
   }, [currentIdx]);
 
+  // Cronômetro total do treino (atualiza a cada 15s e ao voltar para o app)
+  const startedAtIso = activeWorkout?.startedAt ?? null;
+  useEffect(() => {
+    if (!startedAtIso) return;
+    const startMs = new Date(startedAtIso).getTime();
+    if (Number.isNaN(startMs)) return;
+    const update = () => setElapsedMin(Math.max(0, Math.floor((Date.now() - startMs) / 60000)));
+    update();
+    const id = window.setInterval(update, 15000);
+    document.addEventListener('visibilitychange', update);
+    return () => {
+      window.clearInterval(id);
+      document.removeEventListener('visibilitychange', update);
+    };
+  }, [startedAtIso]);
+
+  // Mantém a tela do iPhone acesa durante o treino ativo (Screen Wake Lock API)
+  const isTrainingActive = Boolean(activeWorkout && !workoutSummary);
+  useEffect(() => {
+    if (!isTrainingActive || !('wakeLock' in navigator)) return;
+    let sentinel: { release: () => Promise<void> } | null = null;
+    let cancelled = false;
+
+    const acquire = async () => {
+      try {
+        const wl = (
+          navigator as unknown as {
+            wakeLock?: { request: (t: 'screen') => Promise<{ release: () => Promise<void> }> };
+          }
+        ).wakeLock;
+        if (!wl || cancelled) return;
+        sentinel = await wl.request('screen');
+      } catch {
+        // iOS pode recusar em modo pouca energia — falha silenciosa
+      }
+    };
+
+    void acquire();
+    const onVis = () => {
+      if (document.visibilityState === 'visible') void acquire();
+    };
+    document.addEventListener('visibilitychange', onVis);
+    return () => {
+      cancelled = true;
+      document.removeEventListener('visibilitychange', onVis);
+      if (sentinel) void sentinel.release().catch(() => {});
+    };
+  }, [isTrainingActive]);
+
+  useEffect(() => {
+    if (!cardioEndAt) return;
+    const tick = () => setCardioNow(Date.now());
+    const id = window.setInterval(tick, 500);
+    document.addEventListener('visibilitychange', tick);
+    return () => {
+      window.clearInterval(id);
+      document.removeEventListener('visibilitychange', tick);
+    };
+  }, [cardioEndAt]);
+
+  useEffect(() => {
+    if (cardioEndAt && cardioEndAt <= cardioNow) {
+      setCardioEndAt(null);
+      setCardioPausedSec(0);
+      setActiveCardioCompleted(true);
+    }
+  }, [cardioEndAt, cardioNow, setActiveCardioCompleted]);
+
   if (workoutSummary) {
-    const { xpEarned, leveledUp, guidance, guidanceLoading } = workoutSummary;
+    const { xpEarned, leveledUp, prCount, cardioCompleted, guidance, guidanceLoading } =
+      workoutSummary;
     return (
       <div className="animate-in flex min-h-[82dvh] flex-col items-center justify-center py-6 text-center">
         <div className="mb-4 flex h-20 w-20 items-center justify-center rounded-full bg-[#30D158]/15 text-[#30D158]">
@@ -109,8 +205,15 @@ export function ActiveWorkoutView() {
         </div>
         <h2 className="text-[28px] font-bold tracking-tight text-white">Treino Concluído!</h2>
         <p className="mt-1.5 text-[15px] text-[#8E8E93]">
-          Você ganhou <strong className="text-[#30D158]">+{xpEarned} XP</strong> hoje.
+          Você ganhou <strong className="text-[#30D158]">+{xpEarned} XP</strong> hoje
+          {cardioCompleted ? ' (incl. cardio)' : ''}.
         </p>
+        {prCount > 0 && (
+          <div className="mt-3 inline-flex items-center gap-1.5 rounded-full bg-[#FFD60A]/15 px-4 py-1.5 text-[13px] font-semibold text-[#FFD60A]">
+            <Trophy className="h-4 w-4" />
+            {prCount === 1 ? '1 novo recorde pessoal!' : `${prCount} novos recordes pessoais!`}
+          </div>
+        )}
         {leveledUp && (
           <div className="mt-4 rounded-2xl bg-[#FF9F0A]/15 px-4 py-3 text-[13px] font-semibold text-[#FFD60A]">
             🎉 Você subiu de nível! Veja sua nova patente em Progresso.
@@ -270,9 +373,33 @@ export function ActiveWorkoutView() {
 
   const targetSets = planned?.sets ?? 3;
   const exerciseDone = ex.sets.length >= targetSets;
+  const historyStats = getExerciseHistoryStats(ex.exerciseId);
+  const hitPr =
+    ex.equipment !== 'bodyweight' &&
+    historyStats.bestWeightKg > 0 &&
+    ex.sets.some((s) => s.weightKg > historyStats.bestWeightKg);
+
   const dayCardio =
     activeWorkout.planDay.cardio ??
     buildCardioPlanForDay(profile, activeWorkout.planDay.focus, 0);
+  const cardioTotalSec = dayCardio.durationMinutes * 60;
+  const cardioRemainingSec = cardioEndAt
+    ? Math.max(0, Math.ceil((cardioEndAt - cardioNow) / 1000))
+    : (cardioPausedSec ?? cardioTotalSec);
+  const cardioMins = Math.floor(cardioRemainingSec / 60);
+  const cardioSecs = cardioRemainingSec % 60;
+  const cardioFormatted = `${String(cardioMins).padStart(2, '0')}:${String(cardioSecs).padStart(2, '0')}`;
+
+  const handleConfirmSwap = async (reason: string) => {
+    setSwapOpen(false);
+    setCustomSwapReason('');
+    setInputs((prev) => {
+      const next = { ...prev };
+      delete next[safeIdx];
+      return next;
+    });
+    await swapExerciseInActiveWorkout(safeIdx, reason.trim() || 'Máquina ocupada');
+  };
 
   return (
     <div className="space-y-5 pb-40">
@@ -290,7 +417,7 @@ export function ActiveWorkoutView() {
           Sair
         </button>
         <span className="text-[13px] font-semibold tabular-nums text-[#8E8E93]">
-          {safeIdx + 1} de {totalExercises}
+          {safeIdx + 1}/{totalExercises} · {elapsedMin} min
         </span>
         <button
           onClick={handleFinish}
@@ -323,6 +450,18 @@ export function ActiveWorkoutView() {
             </button>
           );
         })}
+        <button
+          type="button"
+          onClick={() => {
+            setAddSearch('');
+            setAddExerciseOpen(true);
+          }}
+          aria-label="Adicionar exercício extra"
+          className="flex h-9 shrink-0 items-center justify-center gap-1 rounded-full bg-[#1C1C1E] px-3 text-xs font-semibold text-[#0A84FF] active:scale-90"
+        >
+          <Plus className="h-3.5 w-3.5" />
+          Extra
+        </button>
       </div>
 
       {/* Cabeçalho do Exercício Atual */}
@@ -336,19 +475,92 @@ export function ActiveWorkoutView() {
         <h2 className="mt-1 text-[24px] font-bold leading-tight tracking-tight text-white">
           {ex.name}
         </h2>
-        <p className="mt-1 text-[15px] tabular-nums text-[#8E8E93]">
-          {ex.targetRepMin}–{ex.targetRepMax} reps
-        </p>
-
-        {planned && (
-          <button
-            onClick={() => setVideoExercise(planned)}
-            className="mt-4 flex w-full items-center justify-center gap-2 rounded-full bg-[#0A84FF]/15 py-2.5 text-[15px] font-semibold text-[#0A84FF] active:scale-[0.98]"
-          >
-            <Play className="h-4 w-4 fill-current" />
-            Como executar
-          </button>
+        <div className="mt-1.5 flex flex-wrap items-center gap-x-2.5 gap-y-1 text-[14px] tabular-nums text-[#8E8E93]">
+          <span>{ex.targetRepMin}–{ex.targetRepMax} reps</span>
+          {historyStats.lastSetLabel && (
+            <span>• Última vez: <strong className="text-white/90">{historyStats.lastSetLabel}</strong></span>
+          )}
+        </div>
+        {hitPr && (
+          <div className="mt-2.5 inline-flex items-center gap-1.5 rounded-full bg-[#FFD60A]/15 px-3 py-1 text-xs font-semibold text-[#FFD60A]">
+            <Trophy className="h-3.5 w-3.5" />
+            Novo recorde pessoal!
+          </div>
         )}
+
+        <div className="mt-4 flex gap-2">
+          {planned && (
+            <button
+              type="button"
+              onClick={() => setVideoExercise(planned)}
+              className="flex min-h-11 flex-1 items-center justify-center gap-2 rounded-full bg-[#0A84FF]/15 text-[15px] font-semibold text-[#0A84FF] active:scale-[0.98]"
+            >
+              <Play className="h-4 w-4 fill-current" />
+              Como executar
+            </button>
+          )}
+          <button
+            type="button"
+            disabled={aiBusy}
+            onClick={() => setSwapOpen(true)}
+            className="flex min-h-11 items-center justify-center gap-1.5 rounded-full bg-[#2C2C2E] px-4 text-[14px] font-semibold text-white active:scale-[0.98] disabled:opacity-40"
+          >
+            <Repeat className={`h-4 w-4 text-[#8E8E93] ${aiBusy ? 'animate-spin' : ''}`} />
+            {aiBusy ? 'Trocando…' : 'Trocar'}
+          </button>
+        </div>
+
+        {/* Nota fixa do exercício (ex: altura do banco / ajuste da máquina) */}
+        <div className="mt-3 border-t border-white/10 pt-3">
+          {editingNote ? (
+            <div className="flex gap-2">
+              <input
+                type="text"
+                value={noteDraft}
+                onChange={(e) => setNoteDraft(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter') {
+                    void saveExerciseNote(ex.exerciseId, noteDraft);
+                    setEditingNote(false);
+                  }
+                }}
+                placeholder="Ex: banco furo 4, pegada média…"
+                className="min-h-10 flex-1 rounded-xl bg-[#2C2C2E] px-3 text-[15px] text-white placeholder-[#636366] outline-none focus:ring-2 focus:ring-[#30D158]"
+              />
+              <button
+                type="button"
+                onClick={async () => {
+                  await saveExerciseNote(ex.exerciseId, noteDraft);
+                  setEditingNote(false);
+                }}
+                className="min-h-10 rounded-xl bg-[#30D158] px-3.5 text-xs font-semibold text-black active:scale-95"
+              >
+                Salvar
+              </button>
+            </div>
+          ) : (
+            <button
+              type="button"
+              onClick={() => {
+                setNoteDraft(profile.exerciseNotes?.[ex.exerciseId] ?? '');
+                setEditingNote(true);
+              }}
+              className="flex w-full items-center justify-between gap-2 text-left text-xs text-[#8E8E93] active:opacity-70"
+            >
+              <span className="truncate">
+                {profile.exerciseNotes?.[ex.exerciseId] ? (
+                  <>
+                    <strong className="text-white/90">Ajuste:</strong>{' '}
+                    {profile.exerciseNotes[ex.exerciseId]}
+                  </>
+                ) : (
+                  'Adicionar nota de ajuste (ex: banco no furo 4)'
+                )}
+              </span>
+              <Pencil className="h-3.5 w-3.5 shrink-0 text-[#636366]" />
+            </button>
+          )}
+        </div>
       </div>
 
       {/* Controles grandes para usar com o dedão na academia */}
@@ -520,23 +732,101 @@ export function ActiveWorkoutView() {
         </div>
       )}
 
-      {/* Cardio pós-treino no último exercício */}
+      {/* Cardio pós-treino interativo no último exercício */}
       {safeIdx === totalExercises - 1 && (
-        <div className="ios-card space-y-2 p-4">
-          <div className="flex items-center gap-2.5">
-            <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-[#FF9F0A]/15 text-[#FF9F0A]">
-              <Footprints className="h-4 w-4" />
+        <div className="ios-card space-y-3 p-4">
+          <div className="flex items-center justify-between gap-2.5">
+            <div className="flex min-w-0 items-center gap-2.5">
+              <div
+                className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-full ${
+                  activeWorkout.cardioCompleted
+                    ? 'bg-[#30D158]/15 text-[#30D158]'
+                    : 'bg-[#FF9F0A]/15 text-[#FF9F0A]'
+                }`}
+              >
+                {activeWorkout.cardioCompleted ? (
+                  <Check className="h-4 w-4" strokeWidth={2.5} />
+                ) : (
+                  <Footprints className="h-4 w-4" />
+                )}
+              </div>
+              <div className="min-w-0">
+                <p className="truncate text-[15px] font-bold text-white">
+                  Cardio: {dayCardio.exercise} · {dayCardio.durationMinutes} min
+                </p>
+                <p className="text-xs text-[#FF9F0A]">
+                  {dayCardio.when} · {dayCardio.intensity}
+                </p>
+              </div>
             </div>
-            <div className="min-w-0">
-              <p className="text-[15px] font-bold text-white">
-                Cardio: {dayCardio.exercise} · {dayCardio.durationMinutes} min
-              </p>
-              <p className="text-xs text-[#FF9F0A]">
-                {dayCardio.when} · {dayCardio.intensity}
-              </p>
-            </div>
+            {(cardioEndAt || cardioPausedSec !== null) && (
+              <span className="shrink-0 font-mono text-lg font-bold tabular-nums text-white">
+                {cardioFormatted}
+              </span>
+            )}
           </div>
+
           <p className="text-[13px] leading-relaxed text-[#8E8E93]">{dayCardio.howTo}</p>
+
+          <div className="flex gap-2">
+            {cardioEndAt ? (
+              <button
+                type="button"
+                onClick={() => {
+                  setCardioPausedSec(cardioRemainingSec);
+                  setCardioEndAt(null);
+                }}
+                className="flex min-h-11 flex-1 items-center justify-center gap-1.5 rounded-full bg-[#2C2C2E] text-[14px] font-semibold text-white active:scale-95"
+              >
+                <Pause className="h-4 w-4" />
+                Pausar
+              </button>
+            ) : (
+              <button
+                type="button"
+                onClick={() => {
+                  const secs = cardioPausedSec && cardioPausedSec > 0 ? cardioPausedSec : cardioTotalSec;
+                  const now = Date.now();
+                  setCardioNow(now);
+                  setCardioEndAt(now + secs * 1000);
+                  setCardioPausedSec(null);
+                }}
+                className="flex min-h-11 flex-1 items-center justify-center gap-1.5 rounded-full bg-[#FF9F0A]/15 text-[14px] font-semibold text-[#FF9F0A] active:scale-95"
+              >
+                <Play className="h-4 w-4 fill-current" />
+                {cardioPausedSec && cardioPausedSec > 0 && cardioPausedSec < cardioTotalSec
+                  ? 'Retomar'
+                  : 'Timer'}
+              </button>
+            )}
+
+            {(cardioEndAt || cardioPausedSec !== null) && (
+              <button
+                type="button"
+                onClick={() => {
+                  setCardioEndAt(null);
+                  setCardioPausedSec(null);
+                }}
+                aria-label="Resetar timer de cardio"
+                className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-[#2C2C2E] text-[#8E8E93] active:scale-90"
+              >
+                <RotateCcw className="h-4 w-4" />
+              </button>
+            )}
+
+            <button
+              type="button"
+              onClick={() => setActiveCardioCompleted(!activeWorkout.cardioCompleted)}
+              className={`flex min-h-11 flex-1 items-center justify-center gap-1.5 rounded-full text-[14px] font-semibold active:scale-95 ${
+                activeWorkout.cardioCompleted
+                  ? 'bg-[#30D158]/20 text-[#30D158]'
+                  : 'bg-[#2C2C2E] text-white'
+              }`}
+            >
+              <Check className="h-4 w-4" strokeWidth={2.5} />
+              {activeWorkout.cardioCompleted ? 'Cardio feito' : 'Concluir (+25 XP)'}
+            </button>
+          </div>
         </div>
       )}
 
@@ -581,6 +871,146 @@ export function ActiveWorkoutView() {
           onClose={() => setVideoExercise(null)}
         />
       )}
+
+      {swapOpen &&
+        createPortal(
+          <div
+            className="animate-fade fixed inset-0 z-50 flex items-end justify-center bg-black/70 backdrop-blur-md sm:items-center sm:p-4"
+            onClick={() => setSwapOpen(false)}
+            role="dialog"
+            aria-modal="true"
+          >
+            <div
+              className="animate-sheet w-full max-w-md rounded-t-[28px] bg-[#1C1C1E] px-5 pb-[max(1.5rem,env(safe-area-inset-bottom))] pt-3 sm:rounded-[28px]"
+              onClick={(e) => e.stopPropagation()}
+            >
+              <div className="mx-auto mb-3.5 h-1.5 w-10 rounded-full bg-white/20 sm:hidden" />
+              <div className="mb-4 flex items-start justify-between gap-3">
+                <div className="min-w-0">
+                  <p className="text-xs font-semibold uppercase tracking-wider text-[#30D158]">
+                    Trocar agora
+                  </p>
+                  <h3 className="truncate text-[20px] font-bold text-white">{ex.name}</h3>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setSwapOpen(false)}
+                  className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-[#2C2C2E] text-[#8E8E93] active:scale-90"
+                  aria-label="Fechar"
+                >
+                  <X className="h-4 w-4" />
+                </button>
+              </div>
+
+              <div className="space-y-2">
+                {SWAP_REASONS.map((reason) => (
+                  <button
+                    key={reason}
+                    type="button"
+                    onClick={() => handleConfirmSwap(reason)}
+                    className="flex min-h-12 w-full items-center justify-between rounded-2xl bg-[#2C2C2E] px-4 text-[15px] font-semibold text-white active:scale-[0.98]"
+                  >
+                    <span>{reason}</span>
+                    <Repeat className="h-4 w-4 text-[#8E8E93]" />
+                  </button>
+                ))}
+              </div>
+
+              <div className="mt-3 flex gap-2">
+                <input
+                  type="text"
+                  value={customSwapReason}
+                  onChange={(e) => setCustomSwapReason(e.target.value)}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter' && customSwapReason.trim()) {
+                      void handleConfirmSwap(customSwapReason);
+                    }
+                  }}
+                  placeholder="Outro motivo (opcional)…"
+                  className="min-h-11 flex-1 rounded-2xl bg-[#2C2C2E]/80 px-4 text-[16px] text-white placeholder-[#636366] outline-none focus:ring-2 focus:ring-[#30D158]"
+                />
+                <button
+                  type="button"
+                  disabled={!customSwapReason.trim()}
+                  onClick={() => handleConfirmSwap(customSwapReason)}
+                  className="min-h-11 rounded-2xl bg-[#30D158] px-4 text-[15px] font-semibold text-black active:scale-95 disabled:opacity-35"
+                >
+                  Trocar
+                </button>
+              </div>
+            </div>
+          </div>,
+          document.body
+        )}
+
+      {addExerciseOpen &&
+        createPortal(
+          <div
+            className="animate-fade fixed inset-0 z-50 flex items-end justify-center bg-black/70 backdrop-blur-md sm:items-center sm:p-4"
+            onClick={() => setAddExerciseOpen(false)}
+            role="dialog"
+            aria-modal="true"
+          >
+            <div
+              className="animate-sheet flex max-h-[80dvh] w-full max-w-md flex-col overflow-hidden rounded-t-[28px] bg-[#1C1C1E] sm:rounded-[28px]"
+              onClick={(e) => e.stopPropagation()}
+            >
+              <div className="shrink-0 px-5 pb-3 pt-3">
+                <div className="mx-auto mb-3 h-1.5 w-10 rounded-full bg-white/20 sm:hidden" />
+                <div className="mb-3 flex items-center justify-between gap-2">
+                  <h3 className="text-[20px] font-bold text-white">Adicionar exercício</h3>
+                  <button
+                    type="button"
+                    onClick={() => setAddExerciseOpen(false)}
+                    className="flex h-9 w-9 items-center justify-center rounded-full bg-[#2C2C2E] text-[#8E8E93] active:scale-90"
+                    aria-label="Fechar"
+                  >
+                    <X className="h-4 w-4" />
+                  </button>
+                </div>
+                <input
+                  type="text"
+                  value={addSearch}
+                  onChange={(e) => setAddSearch(e.target.value)}
+                  placeholder="Buscar exercício ou músculo…"
+                  className="min-h-11 w-full rounded-2xl bg-[#2C2C2E] px-4 text-[16px] text-white placeholder-[#636366] outline-none focus:ring-2 focus:ring-[#30D158]"
+                />
+              </div>
+
+              <div
+                className="ios-grouped-divider min-h-0 flex-1 touch-pan-y overflow-y-auto overscroll-contain px-5 pb-[max(1.5rem,env(safe-area-inset-bottom))]"
+                style={{ WebkitOverflowScrolling: 'touch' }}
+              >
+                {EXERCISE_CATALOG.filter((item) => {
+                  const q = addSearch.trim().toLowerCase();
+                  if (!q) return true;
+                  return (
+                    item.name.toLowerCase().includes(q) ||
+                    item.muscleGroup.toLowerCase().includes(q)
+                  );
+                }).map((item) => (
+                  <button
+                    key={item.id}
+                    type="button"
+                    onClick={() => {
+                      const newIdx = addExerciseToActiveWorkout(item.id);
+                      setAddExerciseOpen(false);
+                      if (newIdx !== null) setCurrentIdx(newIdx);
+                    }}
+                    className="flex min-h-12 w-full items-center justify-between gap-3 py-3 text-left active:opacity-70"
+                  >
+                    <div className="min-w-0">
+                      <p className="truncate text-[15px] font-semibold text-white">{item.name}</p>
+                      <p className="text-xs capitalize text-[#8E8E93]">{item.muscleGroup}</p>
+                    </div>
+                    <Plus className="h-5 w-5 shrink-0 text-[#30D158]" />
+                  </button>
+                ))}
+              </div>
+            </div>
+          </div>,
+          document.body
+        )}
     </div>
   );
 }

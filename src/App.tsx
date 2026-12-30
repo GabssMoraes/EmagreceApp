@@ -1,4 +1,4 @@
-import { useEffect } from 'react';
+import { Suspense, lazy, useEffect } from 'react';
 import {
   AlertCircle,
   CalendarDays,
@@ -7,13 +7,24 @@ import {
   TrendingUp,
   X
 } from 'lucide-react';
-import { ActiveWorkoutView } from './components/ActiveWorkoutView';
-import { OnboardingView } from './components/OnboardingView';
-import { PlanView } from './components/PlanView';
-import { ProgressView } from './components/ProgressView';
-import { SettingsView } from './components/SettingsView';
 import { TodayView } from './components/TodayView';
 import { useAppStore, type AppTab } from './store/useAppStore';
+
+const ActiveWorkoutView = lazy(() =>
+  import('./components/ActiveWorkoutView').then((m) => ({ default: m.ActiveWorkoutView }))
+);
+const OnboardingView = lazy(() =>
+  import('./components/OnboardingView').then((m) => ({ default: m.OnboardingView }))
+);
+const PlanView = lazy(() =>
+  import('./components/PlanView').then((m) => ({ default: m.PlanView }))
+);
+const ProgressView = lazy(() =>
+  import('./components/ProgressView').then((m) => ({ default: m.ProgressView }))
+);
+const SettingsView = lazy(() =>
+  import('./components/SettingsView').then((m) => ({ default: m.SettingsView }))
+);
 
 const NAV_ITEMS: { id: AppTab; label: string; icon: typeof Dumbbell }[] = [
   { id: 'today', label: 'Hoje', icon: Dumbbell },
@@ -55,7 +66,11 @@ export default function App() {
   }
 
   if (!profile) {
-    return <OnboardingView />;
+    return (
+      <Suspense fallback={<div className="min-h-dvh bg-black" />}>
+        <OnboardingView />
+      </Suspense>
+    );
   }
 
   return (
@@ -81,17 +96,25 @@ export default function App() {
         )}
 
         <div key={inWorkout ? 'workout' : activeTab} className="animate-fade">
-          {inWorkout ? (
-            <ActiveWorkoutView />
-          ) : activeTab === 'today' ? (
-            <TodayView />
-          ) : activeTab === 'plan' ? (
-            <PlanView />
-          ) : activeTab === 'progress' ? (
-            <ProgressView />
-          ) : (
-            <SettingsView />
-          )}
+          <Suspense
+            fallback={
+              <div className="flex min-h-[50dvh] items-center justify-center text-sm text-[#8E8E93]">
+                Carregando…
+              </div>
+            }
+          >
+            {inWorkout ? (
+              <ActiveWorkoutView />
+            ) : activeTab === 'today' ? (
+              <TodayView />
+            ) : activeTab === 'plan' ? (
+              <PlanView />
+            ) : activeTab === 'progress' ? (
+              <ProgressView />
+            ) : (
+              <SettingsView />
+            )}
+          </Suspense>
         </div>
       </main>
 

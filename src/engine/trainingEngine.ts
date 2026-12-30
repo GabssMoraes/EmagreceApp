@@ -13,6 +13,7 @@ import type {
   PlannedWorkoutDay,
   TrainingLevelId,
   UserProfile,
+  WeeklyAiReview,
   WeeklyPlan,
   WorkoutSession
 } from '../types';
@@ -844,5 +845,105 @@ export function buildFallbackNextWorkoutGuidance(
     deadlineLabel: formatDayAndTimePtBr(deadline, now, 'até'),
     recoveryHours,
     aiReason
+  };
+}
+
+export interface WeeklyProgressDay {
+  label: string;
+  isoDate: string;
+  done: boolean;
+  isToday: boolean;
+}
+
+export interface WeeklyProgressSummary {
+  completedCount: number;
+  target: number;
+  days: WeeklyProgressDay[];
+}
+
+export function getWeeklyProgress(
+  sessions: WorkoutSession[],
+  daysPerWeek: number,
+  now = new Date()
+): WeeklyProgressSummary {
+  const todayIso = getTodayIsoDate(now);
+  const currentDay = now.getDay(); // 0=Dom..6=Sab
+  const diffToMonday = currentDay === 0 ? -6 : 1 - currentDay;
+  const monday = new Date(now);
+  monday.setHours(0, 0, 0, 0);
+  monday.setDate(monday.getDate() + diffToMonday);
+
+  const labels = ['S', 'T', 'Q', 'Q', 'S', 'S', 'D'];
+  const doneDates = new Set(sessions.map((s) => s.date));
+
+  const days: WeeklyProgressDay[] = labels.map((label, idx) => {
+    const d = new Date(monday);
+    d.setDate(monday.getDate() + idx);
+    const isoDate = getTodayIsoDate(d);
+    return {
+      label,
+      isoDate,
+      done: doneDates.has(isoDate),
+      isToday: isoDate === todayIso
+    };
+  });
+
+  const weekDates = new Set(days.map((d) => d.isoDate));
+  const completedCount = sessions.filter((s) => weekDates.has(s.date)).length;
+
+  return {
+    completedCount,
+    target: Math.max(1, daysPerWeek),
+    days
+  };
+}
+
+export function buildFallbackWeeklyReview(
+  profile: UserProfile,
+  sessions: WorkoutSession[],
+  now = new Date()
+): WeeklyAiReview {
+  const weekly = getWeeklyProgress(sessions, profile.daysPerWeek, now);
+  const recent = sessions.slice(0, 7);
+  const totalPrs = recent.reduce((sum, s) => sum + (s.prCount ?? 0), 0);
+  const cardioCount = recent.filter((s) => Boolean(s.cardioCompleted)).length;
+  const weights = profile.weightHistory ?? [];
+  const weightDelta =
+    weights.length >= 2
+      ? Number((weights[weights.length - 1].weightKg - weights[0].weightKg).toFixed(1))
+      : null;
+
+  const highlights: string[] = [
+    `Você fez ${weekly.completedCount} de ${weekly.target} treinos nesta semana (${profile.streakDays}d de sequência).`
+  ];
+
+  if (totalPrs > 0) {
+    highlights.push(`Bateu ${totalPrs} recorde(s) pessoal(is) nos últimos treinos — progressão em dia.`);
+  } else if (recent.length > 0) {
+    const avgVol = Math.round(
+      recent.reduce((sum, s) => sum + s.totalVolumeKg, 0) / recent.length
+    );
+    highlights.push(`Volume médio recente de ${avgVol} kg por sessão com constância.`);
+  }
+
+  if (weightDelta !== null && weightDelta !== 0) {
+    highlights.push(
+      `Tendência de peso corporal: ${weightDelta > 0 ? '+' : ''}${String(weightDelta).replace('.', ',')} kg desde o início.`
+    );
+  } else if (cardioCount > 0) {
+    highlights.push(`Concluiu cardio em ${cardioCount} dos últimos ${recent.length} treinos.`);
+  }
+
+  const remaining = Math.max(0, weekly.target - weekly.completedCount);
+  const adjustment =
+    remaining > 0
+      ? `Faltam ${remaining} treino(s) para bater sua meta semanal. Priorize técnica limpa e tente +1 rep nos exercícios que ficaram leves.`
+      : 'Meta semanal batida! Capriche no sono, hidratação e proteína para recuperar bem e subir carga na próxima semana.';
+
+  return {
+    generatedAt: now.toISOString(),
+    source: 'local',
+    highlights,
+    adjustment
   };
 }

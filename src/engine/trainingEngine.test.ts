@@ -6,6 +6,7 @@ import {
   buildFallbackWeeklyPlan,
   calculateRestSeconds,
   evaluateLoadProgression,
+  getWeeklyProgress,
   resolveLevelProgress
 } from './trainingEngine';
 import type { UserProfile } from '../types';
@@ -166,5 +167,45 @@ describe('trainingEngine', () => {
     expect(new Date(guidance.deadlineDateTimeIso).getTime()).toBeGreaterThan(
       new Date(guidance.recommendedDateTimeIso).getTime()
     );
+  });
+
+  it('tracks Monday-to-Sunday weekly progress against daysPerWeek', () => {
+    const now = new Date('2026-12-23T12:00:00'); // quarta-feira
+    const summary = getWeeklyProgress(
+      [
+        {
+          date: '2026-12-21',
+          startedAt: '',
+          finishedAt: '',
+          planDayId: 'day-a',
+          dayLabel: 'Treino A',
+          focus: 'Superiores',
+          exercises: [],
+          totalVolumeKg: 1000,
+          xpEarned: 120,
+          wasReadaptation: false
+        },
+        {
+          date: '2026-12-23',
+          startedAt: '',
+          finishedAt: '',
+          planDayId: 'day-b',
+          dayLabel: 'Treino B',
+          focus: 'Inferiores',
+          exercises: [],
+          totalVolumeKg: 1500,
+          xpEarned: 140,
+          wasReadaptation: false
+        }
+      ],
+      4,
+      now
+    );
+
+    expect(summary.completedCount).toBe(2);
+    expect(summary.target).toBe(4);
+    expect(summary.days).toHaveLength(7);
+    expect(summary.days[0].done).toBe(true); // segunda 21/12
+    expect(summary.days[2].isToday).toBe(true); // quarta 23/12
   });
 });

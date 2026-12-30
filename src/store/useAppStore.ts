@@ -1,4 +1,5 @@
 import { create } from 'zustand';
+import { EXERCISE_CATALOG } from '../data/exerciseCatalog';
 import {
   DEFAULT_INACTIVITY_RULES,
   db,
@@ -6,10 +7,14 @@ import {
 } from '../db/database';
 import {
   assessInactivity,
+  buildCardioPlanForDay,
   buildFallbackNextWorkoutGuidance,
   buildFallbackWeeklyPlan,
+  calculateRestSeconds,
   calculateWorkoutXp,
   evaluateLoadProgression,
+  getGoalTargets,
+  getLevelById,
   getTodayIsoDate,
   resolveLevelProgress
 } from '../engine/trainingEngine';
@@ -18,6 +23,7 @@ import {
   generateDailyMotivationWithGemini,
   generateNextWorkoutGuidanceWithGemini,
   generateWeeklyPlanWithGemini,
+  generateWeeklyReviewWithGemini,
   swapExerciseWithGemini
 } from '../services/geminiService';
 import type {
@@ -38,13 +44,21 @@ interface ActiveWorkoutState {
   planDay: PlannedWorkoutDay;
   startedAt: string;
   exercises: LoggedExercise[];
+  cardioCompleted?: boolean;
 }
 
 export interface WorkoutSummary {
   xpEarned: number;
   leveledUp: boolean;
+  prCount: number;
+  cardioCompleted: boolean;
   guidance: NextWorkoutGuidance;
   guidanceLoading: boolean;
+}
+
+export interface ExerciseHistoryStats {
+  lastSetLabel: string | null;
+  bestWeightKg: number;
 }
 
 // Treino em andamento sobrevive a reload/kill do Safari iOS (PWA é descarregado com frequência)
@@ -109,6 +123,9 @@ interface AppState {
     geminiApiKey?: string
   ) => Promise<void>;
   updateProfile: (patch: Partial<UserProfile>) => Promise<void>;
+  logBodyWeight: (weightKg: number) => Promise<void>;
+  saveExerciseNote: (exerciseId: string, note: string) => Promise<void>;
+  generateWeeklyReview: () => Promise<void>;
   updateSettings: (patch: Partial<AppSettings>) => Promise<void>;
   regenerateWeeklyPlan: (useGemini: boolean) => Promise<void>;
   swapExerciseInPlan: (
@@ -116,6 +133,11 @@ interface AppState {
     exerciseIndex: number,
     reason: string
   ) => Promise<void>;
+  swapExerciseInActiveWorkout: (
+    exerciseIndex: number,
+    reason: string
+  ) => Promise<void>;
+  addExerciseToActiveWorkout: (catalogId: string) => number | null;
   refreshDailyMotivation: () => Promise<void>;
   analyzeNutritionDocument: (input: {
     fileName: string;
@@ -126,10 +148,12 @@ interface AppState {
   clearNutritionContext: () => Promise<void>;
   startWorkout: (day: PlannedWorkoutDay) => void;
   updateActiveExercises: (exercises: LoggedExercise[]) => void;
+  setActiveCardioCompleted: (completed: boolean) => void;
   cancelWorkout: () => void;
   finishWorkout: () => Promise<WorkoutSummary | null>;
   getPreviousTopRepStreak: (exerciseId: string) => number;
   getLastWeightForExercise: (exerciseId: string) => number;
+  getExerciseHistoryStats: (exerciseId: string) => ExerciseHistoryStats;
 }
 
 export const useAppStore = create<AppState>((set, get) => ({
@@ -218,6 +242,7 @@ export const useAppStore = create<AppState>((set, get) => ({
       const newProfile: UserProfile = {
         id: 'default',
         ...data,
+        weightHistory: [{ date: today, weightKg: data.weightKg }],
         levelId: 'iniciante_1',
         xp: 0,
         streakDays: 0,
@@ -281,6 +306,63 @@ export const useAppStore = create<AppState>((set, get) => ({
     await db.profile.put(updated);
     const inactivity = assessInactivity(updated, getTodayIsoDate());
     set({ profile: updated, inactivity });
+  },
+
+  logBodyWeight: async (weightKg) => {
+    const current = get().profile;
+    if (!current) return;
+    const rounded = Math.round(weightKg * 10) / 10;
+    const today = getTodayIsoDate();
+    const existing = current.weightHistory ?? [];
+    const filtered = existing.filter((e) => e.date !== today);
+    const nextHistory = [...filtered, { date: today, weightKg: rounded }]
+      .sort((a, b) => a.date.localeCompare(b.date))
+      .slice(-60);
+
+    const updated: UserProfile = {
+      ...current,
+      weightKg: rounded,
+      weightHistory: nextHistory
+    };
+    await db.profile.put(updated);
+    set({ profile: updated });
+  },
+
+  saveExerciseNote: async (exerciseId, note) => {
+    const current = get().profile;
+    if (!current) return;
+    const trimmed = note.trim();
+    const nextNotes = { ...(current.exerciseNotes ?? {}) };
+    if (trimmed) {
+      nextNotes[exerciseId] = trimmed;
+    } else {
+      delete nextNotes[exerciseId];
+    }
+    const updated: UserProfile = { ...current, exerciseNotes: nextNotes };
+    await db.profile.put(updated);
+    set({ profile: updated });
+  },
+
+  generateWeeklyReview: async () => {
+    const { profile, settings, sessions } = get();
+    if (!profile) return;
+    set({ aiBusy: true, error: null });
+    try {
+      const review = await generateWeeklyReviewWithGemini(
+        settings?.geminiApiKey ?? '',
+        settings?.geminiModel ?? 'auto',
+        profile,
+        sessions
+      );
+      const updated: UserProfile = { ...profile, weeklyAiReview: review };
+      await db.profile.put(updated);
+      set({ profile: updated, aiBusy: false });
+    } catch (err) {
+      set({
+        aiBusy: false,
+        error: err instanceof Error ? err.message : 'Erro ao gerar análise semanal.'
+      });
+    }
   },
 
   updateSettings: async (patch) => {
@@ -354,6 +436,105 @@ export const useAppStore = create<AppState>((set, get) => ({
         error: err instanceof Error ? err.message : 'Não foi possível trocar o exercício.'
       });
     }
+  },
+
+  swapExerciseInActiveWorkout: async (exerciseIndex, reason) => {
+    const { profile, settings, activeWorkout } = get();
+    if (!profile || !activeWorkout) return;
+    const targetPlanned = activeWorkout.planDay.exercises[exerciseIndex];
+    if (!targetPlanned) return;
+
+    set({ aiBusy: true, error: null });
+    try {
+      const replacement: PlannedExercise = await swapExerciseWithGemini(
+        settings?.geminiApiKey ?? '',
+        settings?.geminiModel ?? 'auto',
+        profile,
+        targetPlanned,
+        reason
+      );
+
+      const nextPlanExercises = [...activeWorkout.planDay.exercises];
+      nextPlanExercises[exerciseIndex] = replacement;
+
+      const nextLoggedExercises = [...activeWorkout.exercises];
+      nextLoggedExercises[exerciseIndex] = {
+        exerciseId: replacement.exerciseId,
+        name: replacement.name,
+        muscleGroup: replacement.muscleGroup,
+        bodyRegion: replacement.bodyRegion,
+        equipment: replacement.equipment,
+        isCompound: replacement.isCompound,
+        targetRepMin: replacement.repMin,
+        targetRepMax: replacement.repMax,
+        sets: []
+      };
+
+      const nextActive: ActiveWorkoutState = {
+        ...activeWorkout,
+        planDay: { ...activeWorkout.planDay, exercises: nextPlanExercises },
+        exercises: nextLoggedExercises
+      };
+      persistActiveWorkout(nextActive);
+      set({ activeWorkout: nextActive, aiBusy: false });
+    } catch (err) {
+      set({
+        aiBusy: false,
+        error: err instanceof Error ? err.message : 'Não foi possível trocar o exercício.'
+      });
+    }
+  },
+
+  addExerciseToActiveWorkout: (catalogId) => {
+    const { profile, activeWorkout } = get();
+    if (!profile || !activeWorkout) return null;
+    const item = EXERCISE_CATALOG.find((e) => e.id === catalogId);
+    if (!item) return null;
+
+    const targets = getGoalTargets(profile.goal);
+    const level = getLevelById(profile.levelId);
+    const sets = Math.max(2, Math.min(5, Math.round(targets.baseSets * level.setsMultiplier)));
+    const restSeconds = calculateRestSeconds(profile.goal, item.isCompound, 8);
+
+    const planned: PlannedExercise = {
+      exerciseId: item.id,
+      name: item.name,
+      muscleGroup: item.muscleGroup,
+      bodyRegion: item.bodyRegion,
+      equipment: item.equipment,
+      isCompound: item.isCompound,
+      sets,
+      repMin: targets.repMin,
+      repMax: targets.repMax,
+      restSeconds,
+      steps: item.steps,
+      commonMistakes: item.commonMistakes,
+      youtubeQuery: item.youtubeQuery
+    };
+
+    const logged: LoggedExercise = {
+      exerciseId: item.id,
+      name: item.name,
+      muscleGroup: item.muscleGroup,
+      bodyRegion: item.bodyRegion,
+      equipment: item.equipment,
+      isCompound: item.isCompound,
+      targetRepMin: targets.repMin,
+      targetRepMax: targets.repMax,
+      sets: []
+    };
+
+    const nextActive: ActiveWorkoutState = {
+      ...activeWorkout,
+      planDay: {
+        ...activeWorkout.planDay,
+        exercises: [...activeWorkout.planDay.exercises, planned]
+      },
+      exercises: [...activeWorkout.exercises, logged]
+    };
+    persistActiveWorkout(nextActive);
+    set({ activeWorkout: nextActive });
+    return nextActive.exercises.length - 1;
   },
 
   refreshDailyMotivation: async () => {
@@ -436,10 +617,11 @@ export const useAppStore = create<AppState>((set, get) => ({
     }));
 
     if (exercises.length === 0) return;
-    const activeWorkout = {
+    const activeWorkout: ActiveWorkoutState = {
       planDay: day,
       startedAt: new Date().toISOString(),
-      exercises
+      exercises,
+      cardioCompleted: false
     };
     persistActiveWorkout(activeWorkout);
     set({ activeWorkout, workoutSummary: null });
@@ -449,6 +631,14 @@ export const useAppStore = create<AppState>((set, get) => ({
     const active = get().activeWorkout;
     if (!active) return;
     const next = { ...active, exercises };
+    persistActiveWorkout(next);
+    set({ activeWorkout: next });
+  },
+
+  setActiveCardioCompleted: (completed) => {
+    const active = get().activeWorkout;
+    if (!active) return;
+    const next = { ...active, cardioCompleted: completed };
     persistActiveWorkout(next);
     set({ activeWorkout: next });
   },
@@ -477,8 +667,16 @@ export const useAppStore = create<AppState>((set, get) => ({
     );
 
     let hadLoadIncrease = false;
+    let prCount = 0;
     for (const ex of activeWorkout.exercises) {
       if (ex.sets.length === 0) continue;
+      if (ex.equipment !== 'bodyweight') {
+        const prevBest = get().getExerciseHistoryStats(ex.exerciseId).bestWeightKg;
+        const currentMax = Math.max(...ex.sets.map((item) => item.weightKg));
+        if (prevBest > 0 && currentMax > prevBest) {
+          prCount += 1;
+        }
+      }
       const rec = evaluateLoadProgression({
         sets: ex.sets,
         targetRepMin: ex.targetRepMin,
@@ -496,7 +694,14 @@ export const useAppStore = create<AppState>((set, get) => ({
     const today = getTodayIsoDate();
     const isNewDay = profile.lastWorkoutDate !== today;
     const nextStreak = isNewDay ? profile.streakDays + 1 : profile.streakDays;
-    const xpEarned = calculateWorkoutXp(completedSets, nextStreak, hadLoadIncrease);
+    const cardioDone = Boolean(activeWorkout.cardioCompleted);
+    const cardioPlan =
+      activeWorkout.planDay.cardio ??
+      buildCardioPlanForDay(profile, activeWorkout.planDay.focus, 0);
+    const cardioBonusXp = cardioDone ? 25 : 0;
+    const xpEarned =
+      calculateWorkoutXp(completedSets, nextStreak, hadLoadIncrease || prCount > 0) +
+      cardioBonusXp;
 
     const session: WorkoutSession = {
       date: today,
@@ -508,7 +713,11 @@ export const useAppStore = create<AppState>((set, get) => ({
       exercises: activeWorkout.exercises,
       totalVolumeKg,
       xpEarned,
-      wasReadaptation: profile.readaptationWorkoutsRemaining > 0
+      wasReadaptation: profile.readaptationWorkoutsRemaining > 0,
+      cardioCompleted: cardioDone
+        ? { exercise: cardioPlan.exercise, durationMinutes: cardioPlan.durationMinutes }
+        : null,
+      prCount
     };
 
     const sessionId = await db.workoutSessions.add(session);
@@ -563,6 +772,8 @@ export const useAppStore = create<AppState>((set, get) => ({
     const summary: WorkoutSummary = {
       xpEarned,
       leveledUp,
+      prCount,
+      cardioCompleted: cardioDone,
       guidance: baseGuidance,
       guidanceLoading: hasGeminiKey
     };
@@ -647,5 +858,35 @@ export const useAppStore = create<AppState>((set, get) => ({
       }
     }
     return 0;
+  },
+
+  getExerciseHistoryStats: (exerciseId) => {
+    const { sessions } = get();
+    let lastSetLabel: string | null = null;
+    let bestWeightKg = 0;
+
+    for (const s of sessions) {
+      const found = s.exercises.find((e) => e.exerciseId === exerciseId);
+      if (!found || found.sets.length === 0) continue;
+
+      const topSet = found.sets.reduce((best, cur) =>
+        cur.weightKg > best.weightKg ||
+        (cur.weightKg === best.weightKg && cur.reps > best.reps)
+          ? cur
+          : best
+      );
+
+      if (!lastSetLabel) {
+        lastSetLabel =
+          found.equipment === 'bodyweight'
+            ? `${topSet.reps} reps`
+            : `${topSet.weightKg} kg × ${topSet.reps}`;
+      }
+      if (topSet.weightKg > bestWeightKg) {
+        bestWeightKg = topSet.weightKg;
+      }
+    }
+
+    return { lastSetLabel, bestWeightKg };
   }
 }));

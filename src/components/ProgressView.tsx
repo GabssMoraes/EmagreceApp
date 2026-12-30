@@ -1,4 +1,5 @@
-import { Award, CheckCircle2, Flame, Lock, TrendingUp, Trophy } from 'lucide-react';
+import { useState } from 'react';
+import { Award, CheckCircle2, Flame, Lock, Plus, RefreshCw, Scale, Sparkles, TrendingUp, Trophy } from 'lucide-react';
 import {
   Area,
   AreaChart,
@@ -18,8 +19,38 @@ function formatShortDate(isoDate: string) {
 export function ProgressView() {
   const profile = useAppStore((s) => s.profile);
   const sessions = useAppStore((s) => s.sessions);
+  const aiBusy = useAppStore((s) => s.aiBusy);
+  const logBodyWeight = useAppStore((s) => s.logBodyWeight);
+  const generateWeeklyReview = useAppStore((s) => s.generateWeeklyReview);
+
+  const [showWeightInput, setShowWeightInput] = useState(false);
+  const [weightDraft, setWeightDraft] = useState(
+    () => String(profile?.weightKg ?? 80).replace('.', ',')
+  );
 
   if (!profile) return null;
+
+  const weightHistory = profile.weightHistory ?? [];
+  const weightChartData = weightHistory.slice(-16).map((w) => ({
+    date: formatShortDate(w.date),
+    weight: w.weightKg
+  }));
+  const weightDelta =
+    weightHistory.length >= 2
+      ? Number(
+          (
+            weightHistory[weightHistory.length - 1].weightKg -
+            weightHistory[0].weightKg
+          ).toFixed(1)
+        )
+      : null;
+
+  const handleSaveWeight = async () => {
+    const parsed = Number(weightDraft.replace(',', '.'));
+    if (!Number.isFinite(parsed) || parsed < 30 || parsed > 250) return;
+    await logBodyWeight(parsed);
+    setShowWeightInput(false);
+  };
 
   const currentLevel = getLevelById(profile.levelId);
   const nextLevel = getNextLevel(profile.levelId);
@@ -105,6 +136,155 @@ export function ProgressView() {
             style={{ width: `${xpPct}%` }}
           />
         </div>
+      </div>
+
+      {/* Peso Corporal + Tendência */}
+      <div className="ios-card p-4">
+        <div className="flex items-center justify-between gap-2">
+          <div className="flex items-center gap-2.5">
+            <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-[#0A84FF]/15 text-[#0A84FF]">
+              <Scale className="h-4 w-4" />
+            </div>
+            <div>
+              <p className="text-xs font-medium text-[#8E8E93]">Peso corporal</p>
+              <div className="flex items-baseline gap-2">
+                <p className="text-[20px] font-bold tabular-nums text-white">
+                  {String(profile.weightKg).replace('.', ',')} kg
+                </p>
+                {weightDelta !== null && weightDelta !== 0 && (
+                  <span
+                    className={`text-xs font-semibold tabular-nums ${
+                      (profile.goal === 'fat_loss' ? weightDelta < 0 : weightDelta > 0)
+                        ? 'text-[#30D158]'
+                        : 'text-[#8E8E93]'
+                    }`}
+                  >
+                    {weightDelta > 0 ? '+' : ''}
+                    {String(weightDelta).replace('.', ',')} kg
+                  </span>
+                )}
+              </div>
+            </div>
+          </div>
+          <button
+            type="button"
+            onClick={() => {
+              setWeightDraft(String(profile.weightKg).replace('.', ','));
+              setShowWeightInput((v) => !v);
+            }}
+            className="flex min-h-9 items-center gap-1 rounded-full bg-[#0A84FF]/15 px-3.5 text-xs font-semibold text-[#0A84FF] active:scale-95"
+          >
+            <Plus className="h-3.5 w-3.5" />
+            Registrar
+          </button>
+        </div>
+
+        {showWeightInput && (
+          <div className="mt-3 flex gap-2">
+            <input
+              type="text"
+              inputMode="decimal"
+              value={weightDraft}
+              onChange={(e) => setWeightDraft(e.target.value.replace(/[^\d.,]/g, ''))}
+              onKeyDown={(e) => e.key === 'Enter' && void handleSaveWeight()}
+              placeholder="Ex: 81,5"
+              className="min-h-11 flex-1 rounded-2xl bg-[#2C2C2E] px-4 text-[16px] font-semibold tabular-nums text-white outline-none focus:ring-2 focus:ring-[#0A84FF]"
+            />
+            <button
+              type="button"
+              onClick={handleSaveWeight}
+              className="min-h-11 rounded-2xl bg-[#0A84FF] px-5 text-sm font-semibold text-white active:scale-95"
+            >
+              Salvar
+            </button>
+          </div>
+        )}
+
+        {weightChartData.length >= 2 ? (
+          <div className="mt-3 h-32 w-full">
+            <ResponsiveContainer width="100%" height="100%">
+              <AreaChart data={weightChartData}>
+                <defs>
+                  <linearGradient id="weightFill" x1="0" y1="0" x2="0" y2="1">
+                    <stop offset="5%" stopColor="#0A84FF" stopOpacity={0.35} />
+                    <stop offset="95%" stopColor="#0A84FF" stopOpacity={0} />
+                  </linearGradient>
+                </defs>
+                <XAxis dataKey="date" stroke="#636366" fontSize={11} tickLine={false} axisLine={false} />
+                <YAxis
+                  domain={['dataMin - 1', 'dataMax + 1']}
+                  stroke="#636366"
+                  fontSize={11}
+                  tickLine={false}
+                  axisLine={false}
+                  width={34}
+                />
+                <Tooltip
+                  contentStyle={{
+                    backgroundColor: '#2C2C2E',
+                    border: 'none',
+                    borderRadius: '14px',
+                    fontSize: '12px',
+                    color: '#fff'
+                  }}
+                />
+                <Area
+                  type="monotone"
+                  dataKey="weight"
+                  name="Peso (kg)"
+                  stroke="#0A84FF"
+                  strokeWidth={2.5}
+                  fill="url(#weightFill)"
+                />
+              </AreaChart>
+            </ResponsiveContainer>
+          </div>
+        ) : (
+          <p className="mt-2.5 text-xs text-[#8E8E93]">
+            Registre seu peso 2x para acompanhar a curva de evolução.
+          </p>
+        )}
+      </div>
+
+      {/* Check-in Semanal IA */}
+      <div className="ios-card space-y-3 p-4">
+        <div className="flex items-center justify-between gap-2">
+          <div className="flex items-center gap-2">
+            <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-[#30D158]/15 text-[#30D158]">
+              <Sparkles className="h-4 w-4" />
+            </div>
+            <div>
+              <p className="text-[15px] font-semibold text-white">Check-in Semanal IA</p>
+              <p className="text-xs text-[#8E8E93]">Cruza treinos, peso e dieta</p>
+            </div>
+          </div>
+          <button
+            type="button"
+            disabled={aiBusy}
+            onClick={generateWeeklyReview}
+            className="flex min-h-9 items-center gap-1.5 rounded-full bg-[#30D158]/15 px-3.5 text-xs font-semibold text-[#30D158] active:scale-95 disabled:opacity-40"
+          >
+            <RefreshCw className={`h-3.5 w-3.5 ${aiBusy ? 'animate-spin' : ''}`} />
+            {profile.weeklyAiReview ? 'Atualizar' : 'Analisar'}
+          </button>
+        </div>
+
+        {profile.weeklyAiReview ? (
+          <div className="space-y-2.5 rounded-2xl bg-[#2C2C2E]/60 p-3.5">
+            <ul className="space-y-1.5 text-[13px] leading-snug text-white/90">
+              {profile.weeklyAiReview.highlights.map((item, i) => (
+                <li key={i}>• {item}</li>
+              ))}
+            </ul>
+            <p className="rounded-xl bg-[#30D158]/10 px-3 py-2 text-[13px] leading-snug text-[#30D158]">
+              <strong>Próximo passo:</strong> {profile.weeklyAiReview.adjustment}
+            </p>
+          </div>
+        ) : (
+          <p className="text-xs text-[#8E8E93]">
+            Toque em <strong>Analisar</strong> para receber um resumo da sua evolução e 1 ajuste prático.
+          </p>
+        )}
       </div>
 
       {/* Gráfico de Volume */}
@@ -228,7 +408,19 @@ export function ProgressView() {
                 className="flex items-center justify-between gap-3 px-4 py-3.5"
               >
                 <div className="min-w-0">
-                  <p className="truncate text-[15px] font-semibold text-white">{s.dayLabel}</p>
+                  <div className="flex items-center gap-1.5">
+                    <p className="truncate text-[15px] font-semibold text-white">{s.dayLabel}</p>
+                    {s.cardioCompleted && (
+                      <span className="rounded-full bg-[#FF9F0A]/15 px-1.5 py-0.5 text-[10px] font-semibold text-[#FF9F0A]">
+                        Cardio
+                      </span>
+                    )}
+                    {s.prCount && s.prCount > 0 ? (
+                      <span className="rounded-full bg-[#FFD60A]/15 px-1.5 py-0.5 text-[10px] font-semibold text-[#FFD60A]">
+                        PR
+                      </span>
+                    ) : null}
+                  </div>
                   <p className="truncate text-xs text-[#8E8E93]">
                     {formatShortDate(s.date)} · {s.focus}
                   </p>
