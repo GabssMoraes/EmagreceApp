@@ -56,11 +56,13 @@ export default function App() {
 
   if (!initialized) {
     return (
-      <div className="flex min-h-dvh flex-col items-center justify-center gap-3 bg-black text-sm text-[#8E8E93]">
-        <div className="flex h-14 w-14 items-center justify-center rounded-2xl bg-[#1C1C1E] text-[#30D158]">
-          <Dumbbell className="h-7 w-7 animate-pulse" />
-        </div>
-        <span>Carregando IronAI...</span>
+      <div className="flex min-h-dvh flex-col items-center justify-center gap-3.5 bg-black text-sm text-[#8E8E93]">
+        <img
+          src="/icon.svg"
+          alt="IronAI"
+          className="h-16 w-16 rounded-2xl shadow-lg shadow-[#30D158]/20 animate-pulse"
+        />
+        <span className="font-semibold tracking-tight text-white/90">IronAI</span>
       </div>
     );
   }
@@ -132,7 +134,13 @@ export default function App() {
                     active ? 'text-[#30D158]' : 'text-[#8E8E93]'
                   }`}
                 >
-                  <Icon className="h-6 w-6" strokeWidth={active ? 2.2 : 1.7} />
+                  <span
+                    className={`flex h-7 w-12 items-center justify-center rounded-full transition-colors ${
+                      active ? 'bg-[#30D158]/15' : ''
+                    }`}
+                  >
+                    <Icon className="h-5 w-5" strokeWidth={active ? 2.3 : 1.7} />
+                  </span>
                   {label}
                 </button>
               );

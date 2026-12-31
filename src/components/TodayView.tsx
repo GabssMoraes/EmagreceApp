@@ -4,7 +4,6 @@ import {
   BellPlus,
   CalendarClock,
   Check,
-  ChevronRight,
   Clock,
   Flame,
   Footprints,
@@ -99,16 +98,23 @@ export function TodayView() {
         </div>
       </div>
 
-      {/* Card de Nível com Anel de Atividade */}
-      <div className="ios-card flex items-center gap-4 p-4">
-        <div className="relative flex h-20 w-20 shrink-0 items-center justify-center">
-          <svg className="h-20 w-20 -rotate-90" viewBox="0 0 76 76">
+      {/* Resumo compacto: nível + meta semanal */}
+      <div className="ios-card p-4">
+        <div className="flex items-center gap-3.5">
+        <div className="relative flex h-14 w-14 shrink-0 items-center justify-center">
+          <svg className="h-14 w-14 -rotate-90 drop-shadow-[0_0_6px_rgba(48,209,88,0.35)]" viewBox="0 0 76 76">
+            <defs>
+              <linearGradient id="levelRingGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+                <stop offset="0%" stopColor="#32D74B" />
+                <stop offset="100%" stopColor="#00C7BE" />
+              </linearGradient>
+            </defs>
             <circle
               cx="38"
               cy="38"
               r={ringRadius}
               fill="none"
-              stroke="rgba(48,209,88,0.18)"
+              stroke="rgba(48,209,88,0.16)"
               strokeWidth="7"
             />
             <circle
@@ -116,56 +122,45 @@ export function TodayView() {
               cy="38"
               r={ringRadius}
               fill="none"
-              stroke="#30D158"
+              stroke="url(#levelRingGrad)"
               strokeWidth="7"
               strokeLinecap="round"
               strokeDasharray={ringCircumference}
               strokeDashoffset={ringOffset}
+              className="transition-[stroke-dashoffset] duration-700 ease-out"
             />
           </svg>
-          <span className="absolute text-xs font-bold text-white">{xpProgress}%</span>
+          <span className="absolute text-[11px] font-bold tabular-nums text-white">{xpProgress}%</span>
         </div>
 
         <div className="min-w-0 flex-1">
-          <p className="text-xs font-medium text-[#8E8E93]">Seu nível</p>
-          <p className="truncate text-xl font-bold tracking-tight text-white">{level.label}</p>
-          <p className="mt-0.5 text-xs text-[#30D158]">
-            {profile.xp} XP • {levelStats.requirementText}
+          <p className="truncate text-[17px] font-bold tracking-tight text-white">{level.label}</p>
+          <p className="truncate text-xs tabular-nums text-[#30D158]">
+            {profile.xp} XP · {levelStats.requirementText}
           </p>
         </div>
-      </div>
-
-      {/* Meta Semanal (Seg–Dom) */}
-      <div className="ios-card p-4">
-        <div className="mb-3 flex items-center justify-between">
-          <span className="text-xs font-semibold uppercase tracking-wider text-[#8E8E93]">
-            Meta da semana
-          </span>
-          <span className="text-xs font-bold tabular-nums text-[#30D158]">
-            {weekly.completedCount}/{weekly.target} {weekly.completedCount === 1 ? 'treino' : 'treinos'}
-          </span>
+        <div className="shrink-0 text-right">
+          <p className="text-[17px] font-bold tabular-nums text-white">
+            {weekly.completedCount}/{weekly.target}
+          </p>
+          <p className="text-[11px] text-[#8E8E93]">na semana</p>
         </div>
-        <div className="grid grid-cols-7 gap-1.5">
-          {weekly.days.map((d) => (
-            <div key={d.isoDate} className="flex flex-col items-center gap-1.5">
-              <div
-                className={`flex h-9 w-9 items-center justify-center rounded-full text-xs font-bold transition ${
-                  d.done
-                    ? 'bg-[#30D158] text-black'
-                    : d.isToday
-                      ? 'bg-[#2C2C2E] text-white ring-2 ring-[#30D158]'
-                      : 'bg-[#2C2C2E]/60 text-[#636366]'
-                }`}
-              >
-                {d.done ? <Check className="h-4 w-4" strokeWidth={2.75} /> : d.label}
-              </div>
-              <span
-                className={`text-[10px] font-medium ${
-                  d.isToday ? 'text-white' : 'text-[#636366]'
-                }`}
-              >
-                {d.label}
-              </span>
+        </div>
+
+        <div className="mt-3.5 grid grid-cols-7 gap-1.5 border-t border-white/[0.08] pt-3.5">
+          {weekly.days.map((d, i) => (
+            <div
+              key={d.isoDate}
+              aria-label={`${['Seg', 'Ter', 'Qua', 'Qui', 'Sex', 'Sáb', 'Dom'][i]}${d.done ? ' — treinou' : ''}`}
+              className={`mx-auto flex h-8 w-8 items-center justify-center rounded-full text-[11px] font-bold ${
+                d.done
+                  ? 'bg-[#30D158] text-black'
+                  : d.isToday
+                    ? 'bg-[#2C2C2E] text-white ring-2 ring-[#30D158]'
+                    : 'bg-[#2C2C2E]/60 text-[#8E8E93]'
+              }`}
+            >
+              {d.done ? <Check className="h-3.5 w-3.5" strokeWidth={3} /> : d.label}
             </div>
           ))}
         </div>
@@ -223,73 +218,12 @@ export function TodayView() {
         </div>
       )}
 
-      {/* Frase da Coach IA */}
-      <div className="ios-card p-4">
-        <div className="mb-1.5 flex min-h-6 items-center justify-between">
-          <span className="flex items-center gap-1.5 text-xs font-semibold text-[#30D158]">
-            <Sparkles className="h-3.5 w-3.5" />
-            Coach IA
-          </span>
-          {settings?.geminiApiKey && (
-            <button
-              onClick={refreshDailyMotivation}
-              disabled={aiBusy}
-              className="-mr-2 flex min-h-11 items-center gap-1 px-2 text-[13px] font-medium text-[#0A84FF] active:opacity-50 disabled:opacity-40"
-            >
-              <RefreshCw className={`h-3.5 w-3.5 ${aiBusy ? 'animate-spin' : ''}`} />
-              Atualizar
-            </button>
-          )}
-        </div>
-        <p className="-mt-1.5 text-[15px] leading-relaxed text-white/90">{motivationText}</p>
-      </div>
-
       {/* Seção do Treino */}
       <div className="space-y-3">
         <div className="flex items-center justify-between">
-          <h2 className="shrink-0 text-[22px] font-bold tracking-tight text-white">Próximo Treino</h2>
+          <h2 className="shrink-0 text-[22px] font-bold tracking-tight text-white">Treino de hoje</h2>
           <span className="truncate pl-3 text-[13px] text-[#8E8E93]">{currentPlan.splitName}</span>
         </div>
-
-        {/* Segmented Control iOS */}
-        {profile.nextWorkoutGuidance && !isWarning && (
-          <div className="space-y-2">
-            <div className="grid grid-cols-2 gap-2.5">
-              <div className="ios-card px-3.5 py-3">
-                <p className="flex items-center gap-1 text-[11px] font-semibold uppercase tracking-wider text-[#30D158]">
-                  <CalendarClock className="h-3.5 w-3.5" />
-                  Ideal
-                </p>
-                <p className="mt-1 text-[13px] font-semibold leading-snug text-white">
-                  {profile.nextWorkoutGuidance.recommendedLabel}
-                </p>
-              </div>
-              <div className="ios-card px-3.5 py-3">
-                <p className="flex items-center gap-1 text-[11px] font-semibold uppercase tracking-wider text-[#FF9F0A]">
-                  <Clock className="h-3.5 w-3.5" />
-                  Prazo limite
-                </p>
-                <p className="mt-1 text-[13px] font-semibold leading-snug text-[#FFD60A]">
-                  {profile.nextWorkoutGuidance.deadlineLabel}
-                </p>
-              </div>
-            </div>
-            <button
-              type="button"
-              onClick={() =>
-                profile.nextWorkoutGuidance &&
-                downloadWorkoutReminderIcs(
-                  profile.nextWorkoutGuidance,
-                  profile.minutesPerWorkout
-                )
-              }
-              className="flex min-h-11 w-full items-center justify-center gap-2 rounded-2xl bg-[#0A84FF]/15 text-[14px] font-semibold text-[#0A84FF] active:scale-[0.98]"
-            >
-              <BellPlus className="h-4 w-4" />
-              Ativar alarme no Calendário do iPhone
-            </button>
-          </div>
-        )}
 
         <div className="no-scrollbar flex gap-1.5 overflow-x-auto rounded-2xl bg-[#1C1C1E] p-1">
           {currentPlan.days.map((day, idx) => {
@@ -310,13 +244,27 @@ export function TodayView() {
 
         {/* Lista limpa de exercícios do treino */}
         {todayWorkout && (
-          <div className="ios-card overflow-hidden">
-            <div className="border-b border-white/10 px-4 py-3.5">
-              <p className="text-[17px] font-bold text-white">{todayWorkout.focus}</p>
-              <p className="mt-0.5 text-[13px] text-[#8E8E93]">
-                {todayWorkout.exercises.length} exercícios
-              </p>
+          <div className="ios-hero-card overflow-hidden">
+            <div className="space-y-3.5 border-b border-white/[0.08] p-4">
+              <div>
+                <p className="text-[17px] font-bold text-white">{todayWorkout.focus}</p>
+                <p className="mt-0.5 text-[13px] tabular-nums text-[#8E8E93]">
+                  {todayWorkout.exercises.length} exercícios · ~{profile.minutesPerWorkout} min
+                  {todayCardio ? ` · +${todayCardio.durationMinutes} min cardio` : ''}
+                </p>
+              </div>
+              <button
+                onClick={() => startWorkout(todayWorkout)}
+                disabled={todayWorkout.exercises.length === 0}
+                className="flex w-full items-center justify-center gap-2 rounded-full bg-[#30D158] py-4 text-[17px] font-semibold text-black transition active:scale-[0.98] disabled:opacity-40"
+              >
+                <Play className="h-5 w-5 fill-current" />
+                Iniciar {todayWorkout.dayLabel}
+              </button>
             </div>
+            <p className="px-4 pt-3 text-[11px] font-semibold uppercase tracking-wider text-[#8E8E93]">
+              Toque para ver como fazer
+            </p>
 
             <div className="ios-grouped-divider">
               {todayWorkout.exercises.map((ex, i) => (
@@ -337,7 +285,9 @@ export function TodayView() {
                       </p>
                     </div>
                   </div>
-                  <ChevronRight className="h-4 w-4 shrink-0 text-[#636366]" />
+                  <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-[#0A84FF]/15 text-[#0A84FF]">
+                    <Play className="h-3.5 w-3.5 fill-current" />
+                  </span>
                 </button>
               ))}
             </div>
@@ -363,18 +313,69 @@ export function TodayView() {
               </div>
             )}
 
-            <div className="p-4 pt-3">
-              <button
-                onClick={() => startWorkout(todayWorkout)}
-                disabled={todayWorkout.exercises.length === 0}
-                className="flex w-full items-center justify-center gap-2 rounded-full bg-[#30D158] py-4 text-[17px] font-semibold text-black transition active:scale-[0.98] disabled:opacity-40"
-              >
-                <Play className="h-5 w-5 fill-current" />
-                Iniciar {todayWorkout.dayLabel}
-              </button>
-            </div>
           </div>
         )}
+      </div>
+
+      {/* Agenda + Coach IA agrupados */}
+      <div>
+        <p className="section-label">Agenda & Coach IA</p>
+        <div className="ios-card ios-grouped-divider overflow-hidden">
+          {profile.nextWorkoutGuidance && !isWarning && (
+            <div className="grid grid-cols-2 divide-x divide-white/[0.08]">
+              <div className="px-4 py-3">
+                <p className="flex items-center gap-1 text-[11px] font-semibold uppercase tracking-wider text-[#30D158]">
+                  <CalendarClock className="h-3.5 w-3.5" />
+                  Próximo ideal
+                </p>
+                <p className="mt-1 text-[13px] font-semibold leading-snug text-white">
+                  {profile.nextWorkoutGuidance.recommendedLabel}
+                </p>
+              </div>
+              <div className="px-4 py-3">
+                <p className="flex items-center gap-1 text-[11px] font-semibold uppercase tracking-wider text-[#FF9F0A]">
+                  <Clock className="h-3.5 w-3.5" />
+                  Prazo limite
+                </p>
+                <p className="mt-1 text-[13px] font-semibold leading-snug text-[#FFD60A]">
+                  {profile.nextWorkoutGuidance.deadlineLabel}
+                </p>
+              </div>
+            </div>
+          )}
+          {profile.nextWorkoutGuidance && !isWarning && (
+            <button
+              type="button"
+              onClick={() =>
+                profile.nextWorkoutGuidance &&
+                downloadWorkoutReminderIcs(profile.nextWorkoutGuidance, profile.minutesPerWorkout)
+              }
+              className="flex min-h-12 w-full items-center gap-2.5 px-4 text-left text-[15px] font-medium text-[#0A84FF] active:bg-white/5"
+            >
+              <BellPlus className="h-4 w-4" />
+              Lembrar no Calendário do iPhone
+            </button>
+          )}
+          <div className="px-4 py-3">
+            <div className="flex min-h-8 items-center justify-between">
+              <span className="flex items-center gap-1.5 text-xs font-semibold text-[#30D158]">
+                <Sparkles className="h-3.5 w-3.5" />
+                Coach IA
+              </span>
+              {settings?.geminiApiKey && (
+                <button
+                  onClick={refreshDailyMotivation}
+                  disabled={aiBusy}
+                  className="-mr-2 flex min-h-11 items-center gap-1 px-2 text-[13px] font-medium text-[#0A84FF] active:opacity-50 disabled:opacity-40"
+                >
+                  <RefreshCw className={`h-3.5 w-3.5 ${aiBusy ? 'animate-spin' : ''}`} />
+                  Atualizar
+                </button>
+              )}
+            </div>
+            <p className="text-[15px] leading-relaxed text-white/90">{motivationText}</p>
+          </div>
+        </div>
       </div>
 
       {videoExercise && (

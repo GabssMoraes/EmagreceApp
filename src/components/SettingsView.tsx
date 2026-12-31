@@ -1,9 +1,24 @@
 import { useRef, useState } from 'react';
-import { Check, Download, ExternalLink, Eye, EyeOff, Save, Upload } from 'lucide-react';
+import {
+  CalendarDays,
+  Check,
+  ChevronRight,
+  Clock,
+  Download,
+  ExternalLink,
+  Eye,
+  EyeOff,
+  FileText,
+  KeyRound,
+  Save,
+  ShieldAlert,
+  Sparkles,
+  Target,
+  Upload
+} from 'lucide-react';
 import { exportBackupJson, importBackupJson } from '../db/database';
 import { useAppStore } from '../store/useAppStore';
 import type { FitnessGoal } from '../types';
-import { NutritionDocCard } from './NutritionDocCard';
 
 export function SettingsView() {
   const profile = useAppStore((s) => s.profile);
@@ -11,6 +26,7 @@ export function SettingsView() {
   const updateProfile = useAppStore((s) => s.updateProfile);
   const updateSettings = useAppStore((s) => s.updateSettings);
   const bootstrap = useAppStore((s) => s.bootstrap);
+  const setActiveTab = useAppStore((s) => s.setActiveTab);
 
   const [apiKey, setApiKey] = useState(settings?.geminiApiKey ?? '');
   const [model, setModel] = useState(
@@ -117,27 +133,39 @@ export function SettingsView() {
         </div>
         <div className="ios-card ios-grouped-divider overflow-hidden">
           <div className="px-4 py-3.5">
-            <label className="block text-xs text-[#8E8E93]">Chave de API (salva só no iPhone)</label>
-            <div className="mt-1 flex items-center gap-2">
-              <input
-                type={showKey ? 'text' : 'password'}
-                value={apiKey}
-                onChange={(e) => setApiKey(e.target.value)}
-                placeholder="Cole sua chave AIza…"
-                className="w-full bg-transparent text-[16px] text-white placeholder-[#636366] outline-none"
-              />
-              <button
-                type="button"
-                onClick={() => setShowKey((v) => !v)}
-                aria-label={showKey ? 'Ocultar chave' : 'Mostrar chave'}
-                className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-[#8E8E93] active:bg-white/10"
-              >
-                {showKey ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
-              </button>
+            <div className="flex items-center gap-3">
+              <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-[#BF5AF2]/15 text-[#BF5AF2]">
+                <KeyRound className="h-4 w-4" />
+              </span>
+              <div className="min-w-0 flex-1">
+                <label className="block text-xs text-[#8E8E93]">Chave de API (salva só no iPhone)</label>
+                <div className="mt-0.5 flex items-center gap-2">
+                  <input
+                    type={showKey ? 'text' : 'password'}
+                    value={apiKey}
+                    onChange={(e) => setApiKey(e.target.value)}
+                    placeholder="Cole sua chave AIza…"
+                    className="w-full bg-transparent text-[16px] text-white placeholder-[#636366] outline-none"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => setShowKey((v) => !v)}
+                    aria-label={showKey ? 'Ocultar chave' : 'Mostrar chave'}
+                    className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-[#8E8E93] active:bg-white/10"
+                  >
+                    {showKey ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
+                  </button>
+                </div>
+              </div>
             </div>
           </div>
           <div className="flex items-center justify-between gap-2 px-4 py-3.5">
-            <span className="text-[15px] text-white">Modelo</span>
+            <span className="flex items-center gap-3 text-[15px] text-white">
+              <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-[#0A84FF]/15 text-[#0A84FF]">
+                <Sparkles className="h-4 w-4" />
+              </span>
+              Modelo
+            </span>
             <select
               value={model}
               onChange={(e) => setModel(e.target.value)}
@@ -167,7 +195,12 @@ export function SettingsView() {
         </p>
         <div className="ios-card ios-grouped-divider overflow-hidden">
           <div className="flex items-center justify-between px-4 py-3.5">
-            <span className="text-[15px] text-white">Objetivo</span>
+            <span className="flex items-center gap-3 text-[15px] text-white">
+              <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-[#30D158]/15 text-[#30D158]">
+                <Target className="h-4 w-4" />
+              </span>
+              Objetivo
+            </span>
             <select
               value={goal}
               onChange={(e) => setGoal(e.target.value as FitnessGoal)}
@@ -180,7 +213,12 @@ export function SettingsView() {
             </select>
           </div>
           <div className="flex items-center justify-between px-4 py-3.5">
-            <span className="text-[15px] text-white">Dias por semana</span>
+            <span className="flex items-center gap-3 text-[15px] text-white">
+              <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-[#FF9F0A]/15 text-[#FF9F0A]">
+                <CalendarDays className="h-4 w-4" />
+              </span>
+              Dias por semana
+            </span>
             <select
               value={daysPerWeek}
               onChange={(e) => setDaysPerWeek(Number(e.target.value))}
@@ -194,14 +232,21 @@ export function SettingsView() {
             </select>
           </div>
           <div className="px-4 py-3.5">
-            <label className="block text-xs text-[#8E8E93]">Lesões ou limitações</label>
-            <input
-              type="text"
-              value={limitations}
-              onChange={(e) => setLimitations(e.target.value)}
-              placeholder="Nenhuma"
-              className="mt-1 w-full bg-transparent text-[15px] text-white placeholder-[#636366] outline-none"
-            />
+            <div className="flex items-center gap-3">
+              <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-[#FF453A]/15 text-[#FF453A]">
+                <ShieldAlert className="h-4 w-4" />
+              </span>
+              <div className="min-w-0 flex-1">
+                <label className="block text-xs text-[#8E8E93]">Lesões ou limitações</label>
+                <input
+                  type="text"
+                  value={limitations}
+                  onChange={(e) => setLimitations(e.target.value)}
+                  placeholder="Nenhuma"
+                  className="mt-0.5 w-full bg-transparent text-[15px] text-white placeholder-[#636366] outline-none"
+                />
+              </div>
+            </div>
           </div>
         </div>
       </div>
@@ -213,7 +258,12 @@ export function SettingsView() {
         </p>
         <div className="ios-card ios-grouped-divider overflow-hidden">
           <div className="flex items-center justify-between px-4 py-3">
-            <span className="text-[15px] text-white">Aviso de perdas</span>
+            <span className="flex items-center gap-3 text-[15px] text-white">
+              <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-[#FF9F0A]/15 text-[#FF9F0A]">
+                <Clock className="h-4 w-4" />
+              </span>
+              Aviso de perdas
+            </span>
             <input
               type="number"
               min={3}
@@ -255,8 +305,30 @@ export function SettingsView() {
         {savedMsg || 'Salvar Ajustes'}
       </button>
 
-      {/* Nutricionista */}
-      <NutritionDocCard />
+      {/* Atalho: a gestão da dieta/PDF fica só na aba Plano */}
+      <div>
+        <p className="mb-2 px-1 text-xs font-semibold uppercase tracking-wider text-[#8E8E93]">
+          Nutricionista
+        </p>
+        <button
+          type="button"
+          onClick={() => setActiveTab('plan')}
+          className="ios-card flex min-h-12 w-full items-center justify-between gap-3 px-4 py-3 text-left active:opacity-70"
+        >
+          <span className="flex items-center gap-3">
+            <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-[#0A84FF]/15 text-[#0A84FF]">
+              <FileText className="h-4 w-4" />
+            </span>
+            <span>
+              <span className="block text-[15px] text-white">Dieta & Bioimpedância</span>
+              <span className="block text-xs text-[#8E8E93]">
+                {profile.nutritionContext ? 'Documento conectado' : 'Enviar PDF ou foto'}
+              </span>
+            </span>
+          </span>
+          <ChevronRight className="h-4 w-4 text-[#636366]" />
+        </button>
+      </div>
 
       {/* Backup */}
       <div>

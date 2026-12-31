@@ -116,6 +116,8 @@ export function ActiveWorkoutView() {
   const [addSearch, setAddSearch] = useState('');
   const [editingNote, setEditingNote] = useState(false);
   const [noteDraft, setNoteDraft] = useState('');
+  const [weightUnit, setWeightUnit] = useState<'kg' | 'lb'>('kg');
+  const [justLoggedSet, setJustLoggedSet] = useState(false);
   const [elapsedMin, setElapsedMin] = useState(0);
   const [cardioEndAt, setCardioEndAt] = useState<number | null>(null);
   const [cardioPausedSec, setCardioPausedSec] = useState<number | null>(null);
@@ -200,8 +202,11 @@ export function ActiveWorkoutView() {
       workoutSummary;
     return (
       <div className="animate-in flex min-h-[82dvh] flex-col items-center justify-center py-6 text-center">
-        <div className="mb-4 flex h-20 w-20 items-center justify-center rounded-full bg-[#30D158]/15 text-[#30D158]">
-          <CheckCircle2 className="h-10 w-10" />
+        <div className="relative mb-5 flex h-24 w-24 items-center justify-center">
+          <div className="absolute inset-0 animate-pulse rounded-full bg-[#30D158]/20 blur-xl" />
+          <div className="relative flex h-20 w-20 items-center justify-center rounded-full bg-gradient-to-br from-[#32D74B]/25 to-[#00C7BE]/20 text-[#30D158] ring-1 ring-[#30D158]/30">
+            <CheckCircle2 className="h-10 w-10" />
+          </div>
         </div>
         <h2 className="text-[28px] font-bold tracking-tight text-white">Treino Concluído!</h2>
         <p className="mt-1.5 text-[15px] text-[#8E8E93]">
@@ -221,7 +226,7 @@ export function ActiveWorkoutView() {
         )}
 
         {/* Agenda inteligente pós-treino */}
-        <div className="ios-card mt-6 w-full overflow-hidden text-left">
+        <div className="ios-hero-card mt-6 w-full overflow-hidden text-left">
           <div className="flex items-center justify-between border-b border-white/10 px-4 py-3">
             <span className="flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wider text-[#30D158]">
               <Sparkles className="h-3.5 w-3.5" />
@@ -290,6 +295,14 @@ export function ActiveWorkoutView() {
   const planned = activeWorkout.planDay.exercises[safeIdx];
   const totalExercises = activeWorkout.exercises.length;
   const totalSetsDone = activeWorkout.exercises.reduce((s, item) => s + item.sets.length, 0);
+  const totalPlannedSets = activeWorkout.planDay.exercises.reduce(
+    (s, item) => s + (item?.sets ?? 3),
+    0
+  );
+  const workoutProgressPct =
+    totalPlannedSets > 0
+      ? Math.min(100, Math.round((totalSetsDone / totalPlannedSets) * 100))
+      : 0;
 
   const handleFinish = async () => {
     if (totalSetsDone === 0 || finishing) return;
@@ -311,6 +324,11 @@ export function ActiveWorkoutView() {
 
   const form = getForm(ex.exerciseId, ex.targetRepMin);
   const weightStep = ex.equipment === 'dumbbell' ? 1 : 2.5;
+  const lbValue = Math.round(form.weight * 2.20462);
+  const setWeightFromLb = (lb: number) => {
+    const kg = Math.round(Math.max(0, lb) * 0.453592 * 2) / 2;
+    updateForm({ weight: Math.min(500, kg) });
+  };
 
   const updateForm = (patch: Partial<SetForm>) => {
     setInputs((prev) => ({
@@ -343,6 +361,8 @@ export function ActiveWorkoutView() {
       form.rpe
     );
     setTimer({ seconds: restSeconds, key: Date.now() });
+    setJustLoggedSet(true);
+    window.setTimeout(() => setJustLoggedSet(false), 850);
   };
 
   const handleRemoveSet = (setIdx: number) => {
@@ -428,6 +448,14 @@ export function ActiveWorkoutView() {
         </button>
       </div>
 
+      {/* Barra fina de progresso total do treino */}
+      <div className="h-1.5 w-full overflow-hidden rounded-full bg-white/10">
+        <div
+          className="h-full rounded-full bg-gradient-to-r from-[#32D74B] to-[#00C7BE] transition-[width] duration-500 ease-out"
+          style={{ width: `${workoutProgressPct}%` }}
+        />
+      </div>
+
       {/* Navegação rápida entre os exercícios do dia */}
       <div className="no-scrollbar flex gap-2 overflow-x-auto pb-1">
         {activeWorkout.exercises.map((item, idx) => {
@@ -460,7 +488,7 @@ export function ActiveWorkoutView() {
           className="flex h-9 shrink-0 items-center justify-center gap-1 rounded-full bg-[#1C1C1E] px-3 text-xs font-semibold text-[#0A84FF] active:scale-90"
         >
           <Plus className="h-3.5 w-3.5" />
-          Extra
+          Exercício
         </button>
       </div>
 
@@ -488,30 +516,46 @@ export function ActiveWorkoutView() {
           </div>
         )}
 
-        <div className="mt-4 flex gap-2">
-          {planned && (
-            <button
-              type="button"
-              onClick={() => setVideoExercise(planned)}
-              className="flex min-h-11 flex-1 items-center justify-center gap-2 rounded-full bg-[#0A84FF]/15 text-[15px] font-semibold text-[#0A84FF] active:scale-[0.98]"
-            >
-              <Play className="h-4 w-4 fill-current" />
-              Como executar
-            </button>
-          )}
+        {/* Atalhos da academia: sempre visíveis com rótulo */}
+        <div className="mt-4 grid grid-cols-3 gap-2">
+          <button
+            type="button"
+            disabled={!planned}
+            onClick={() => planned && setVideoExercise(planned)}
+            className="flex min-h-[60px] flex-col items-center justify-center gap-1 rounded-2xl bg-[#0A84FF]/15 text-[12px] font-semibold text-[#0A84FF] active:scale-95 disabled:opacity-40"
+          >
+            <Play className="h-4 w-4 fill-current" />
+            Como fazer
+          </button>
           <button
             type="button"
             disabled={aiBusy}
             onClick={() => setSwapOpen(true)}
-            className="flex min-h-11 items-center justify-center gap-1.5 rounded-full bg-[#2C2C2E] px-4 text-[14px] font-semibold text-white active:scale-[0.98] disabled:opacity-40"
+            className="flex min-h-[60px] flex-col items-center justify-center gap-1 rounded-2xl bg-[#2C2C2E] text-[12px] font-semibold text-white active:scale-95 disabled:opacity-40"
           >
-            <Repeat className={`h-4 w-4 text-[#8E8E93] ${aiBusy ? 'animate-spin' : ''}`} />
-            {aiBusy ? 'Trocando…' : 'Trocar'}
+            <Repeat className={`h-4 w-4 ${aiBusy ? 'animate-spin' : ''}`} />
+            {aiBusy ? 'Trocando…' : 'Trocar máq.'}
+          </button>
+          <button
+            type="button"
+            onClick={() => {
+              setNoteDraft(profile.exerciseNotes?.[ex.exerciseId] ?? '');
+              setEditingNote((v) => !v);
+            }}
+            className={`flex min-h-[60px] flex-col items-center justify-center gap-1 rounded-2xl text-[12px] font-semibold active:scale-95 ${
+              profile.exerciseNotes?.[ex.exerciseId]
+                ? 'bg-[#FF9F0A]/15 text-[#FF9F0A]'
+                : 'bg-[#2C2C2E] text-white'
+            }`}
+          >
+            <Pencil className="h-4 w-4" />
+            Nota ajuste
           </button>
         </div>
 
         {/* Nota fixa do exercício (ex: altura do banco / ajuste da máquina) */}
-        <div className="mt-3 border-t border-white/10 pt-3">
+        {(editingNote || profile.exerciseNotes?.[ex.exerciseId]) && (
+        <div className="mt-3 rounded-xl bg-[#FF9F0A]/10 px-3 py-2.5">
           {editingNote ? (
             <div className="flex gap-2">
               <input
@@ -557,10 +601,11 @@ export function ActiveWorkoutView() {
                   'Adicionar nota de ajuste (ex: banco no furo 4)'
                 )}
               </span>
-              <Pencil className="h-3.5 w-3.5 shrink-0 text-[#636366]" />
+              <Pencil className="h-3.5 w-3.5 shrink-0 text-[#FF9F0A]/70" />
             </button>
           )}
         </div>
+        )}
       </div>
 
       {/* Controles grandes para usar com o dedão na academia */}
@@ -568,29 +613,57 @@ export function ActiveWorkoutView() {
         <div className="grid grid-cols-2 gap-3">
           {ex.equipment !== 'bodyweight' && (
             <div className="rounded-2xl bg-[#2C2C2E]/70 p-3 text-center">
-              <p className="text-xs font-medium text-[#8E8E93]">Carga (kg)</p>
+              <div className="flex items-center justify-between">
+                <p className="text-xs font-medium text-[#8E8E93]">
+                  Carga ({weightUnit})
+                </p>
+                <button
+                  type="button"
+                  onClick={() => setWeightUnit((u) => (u === 'kg' ? 'lb' : 'kg'))}
+                  className="rounded-full bg-[#3A3A3C] px-2 py-0.5 text-[10px] font-bold uppercase text-[#0A84FF] active:scale-90"
+                >
+                  {weightUnit === 'kg' ? 'lb' : 'kg'}
+                </button>
+              </div>
               <div className="mt-2 flex items-center justify-between">
                 <button
                   type="button"
-                  onClick={() => updateForm({ weight: Math.max(0, form.weight - weightStep) })}
+                  onClick={() =>
+                    weightUnit === 'lb'
+                      ? setWeightFromLb(lbValue - 5)
+                      : updateForm({ weight: Math.max(0, form.weight - weightStep) })
+                  }
                   className="flex h-10 w-10 items-center justify-center rounded-full bg-[#3A3A3C] text-white active:scale-90"
                 >
                   <Minus className="h-4 w-4" />
                 </button>
                 <NumberField
-                  decimal
-                  label="Carga em kg"
-                  value={form.weight}
-                  onCommit={(n) => updateForm({ weight: Math.min(500, Math.max(0, n)) })}
+                  decimal={weightUnit === 'kg'}
+                  label={`Carga em ${weightUnit}`}
+                  value={weightUnit === 'lb' ? lbValue : form.weight}
+                  onCommit={(n) =>
+                    weightUnit === 'lb'
+                      ? setWeightFromLb(n)
+                      : updateForm({ weight: Math.min(500, Math.max(0, n)) })
+                  }
                 />
                 <button
                   type="button"
-                  onClick={() => updateForm({ weight: Math.min(500, form.weight + weightStep) })}
+                  onClick={() =>
+                    weightUnit === 'lb'
+                      ? setWeightFromLb(lbValue + 5)
+                      : updateForm({ weight: Math.min(500, form.weight + weightStep) })
+                  }
                   className="flex h-10 w-10 items-center justify-center rounded-full bg-[#3A3A3C] text-white active:scale-90"
                 >
                   <Plus className="h-4 w-4" />
                 </button>
               </div>
+              {weightUnit === 'lb' && (
+                <p className="mt-1 text-[11px] tabular-nums text-[#8E8E93]">
+                  = {String(form.weight).replace('.', ',')} kg
+                </p>
+              )}
             </div>
           )}
 
@@ -663,11 +736,19 @@ export function ActiveWorkoutView() {
           type="button"
           onClick={handleAddSet}
           className={`flex w-full items-center justify-center gap-2 rounded-full py-4 text-[17px] font-semibold transition active:scale-[0.98] ${
-            exerciseDone ? 'bg-[#2C2C2E] text-white' : 'bg-[#30D158] text-black'
+            justLoggedSet
+              ? 'bg-[#30D158]/25 text-[#30D158] ring-1 ring-[#30D158]/50'
+              : exerciseDone
+                ? 'bg-[#2C2C2E] text-white'
+                : 'bg-[#30D158] text-black'
           }`}
         >
           <Check className="h-5 w-5" strokeWidth={2.5} />
-          {exerciseDone ? 'Série extra' : `Registrar Série ${ex.sets.length + 1}`}
+          {justLoggedSet
+            ? 'Série salva!'
+            : exerciseDone
+              ? 'Série extra'
+              : `Registrar Série ${ex.sets.length + 1}`}
         </button>
       </div>
 
@@ -689,9 +770,25 @@ export function ActiveWorkoutView() {
           ) : (
             <ShieldCheck className="mt-0.5 h-5 w-5 shrink-0 text-[#8E8E93]" />
           )}
-          <div>
+          <div className="flex-1">
             <p className="font-semibold text-white">{rec.reason}</p>
             {rec.safetyWarning && <p className="mt-1 opacity-90">{rec.safetyWarning}</p>}
+            {ex.equipment !== 'bodyweight' &&
+              rec.suggestedWeightKg > 0 &&
+              rec.suggestedWeightKg !== form.weight && (
+                <button
+                  type="button"
+                  onClick={() =>
+                    updateForm({
+                      weight: rec.suggestedWeightKg,
+                      reps: rec.nextTargetReps
+                    })
+                  }
+                  className="mt-2.5 inline-flex min-h-9 items-center gap-1.5 rounded-full bg-white/15 px-3.5 text-xs font-semibold text-white active:scale-95"
+                >
+                  Aplicar {String(rec.suggestedWeightKg).replace('.', ',')} kg × {rec.nextTargetReps} reps
+                </button>
+              )}
           </div>
         </div>
       )}

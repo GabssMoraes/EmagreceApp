@@ -67,13 +67,15 @@ export function PlanView() {
         <h1 className="mt-0.5 text-[34px] font-bold leading-none tracking-tight text-white">
           Plano
         </h1>
-        <p className="mt-2 text-sm leading-relaxed text-[#8E8E93]">{currentPlan.summary}</p>
+        <p className="mt-2 line-clamp-2 text-sm leading-relaxed text-[#8E8E93]">{currentPlan.summary}</p>
       </div>
 
-      {/* Ciclo do Plano (aviso de troca de ficha) */}
+      {/* 1. Ficha atual: ciclo + gerar novo treino */}
+      <div>
+      <p className="section-label">Ficha atual</p>
       <div
         className={`ios-card p-4 ${
-          cycle.shouldRotate ? 'ring-1 ring-[#0A84FF]/50' : ''
+          cycle.shouldRotate ? 'border border-[#0A84FF]/50' : ''
         }`}
       >
         <div className="flex items-baseline justify-between gap-2">
@@ -107,14 +109,14 @@ export function PlanView() {
               ? `Faltam só ${cycle.remainingWorkouts} treino(s) para trocar de ficha.`
               : `Troca recomendada após ${cycle.targetWorkouts} treinos (~4 semanas).`}
         </p>
-      </div>
 
-      {/* Botões principais */}
-      <div className="flex gap-2.5">
+      <div className="mt-3.5 flex gap-2.5">
         <button
           onClick={() => regenerateWeeklyPlan(true)}
           disabled={aiBusy || !hasApiKey}
-          className="flex min-h-11 flex-1 items-center justify-center gap-2 rounded-full bg-[#30D158] py-3 text-[15px] font-semibold text-black active:scale-[0.98] disabled:opacity-40"
+          className={`flex min-h-11 flex-1 items-center justify-center gap-2 rounded-full py-3 text-[15px] font-semibold active:scale-[0.98] disabled:opacity-40 ${
+            cycle.shouldRotate ? 'bg-[#0A84FF] text-white' : 'bg-[#30D158] text-black'
+          }`}
         >
           <Sparkles className={`h-4 w-4 ${aiBusy ? 'animate-spin' : ''}`} />
           {aiBusy ? 'Gerando…' : 'Gerar com IA'}
@@ -130,19 +132,22 @@ export function PlanView() {
       </div>
 
       {!hasApiKey && (
-        <p className="rounded-2xl bg-[#1C1C1E] px-4 py-3 text-[13px] text-[#8E8E93]">
-          Adicione sua chave Gemini em <strong className="text-white">Ajustes</strong> para gerar planos com IA.
+        <p className="mt-2.5 text-[13px] text-[#8E8E93]">
+          Adicione sua chave Gemini em <strong className="text-white">Ajustes</strong> para gerar com IA.
         </p>
       )}
+      </div>
+      </div>
 
-      {/* Seletor de Dia estilo iOS */}
+      {/* 2. Treinos da semana */}
       <div className="space-y-3">
+        <p className="section-label !mb-0">Treinos da semana</p>
         <div className="no-scrollbar flex gap-1.5 overflow-x-auto rounded-2xl bg-[#1C1C1E] p-1">
           {currentPlan.days.map((day, idx) => (
             <button
               key={day.id}
               onClick={() => setSelectedDayIdx(idx)}
-              className={`flex-1 whitespace-nowrap rounded-xl px-3 py-2 text-xs font-semibold transition ${
+              className={`min-h-10 flex-1 whitespace-nowrap rounded-xl px-3 text-[13px] font-semibold transition active:scale-95 ${
                 safeIdx === idx ? 'bg-[#2C2C2E] text-white shadow' : 'text-[#8E8E93]'
               }`}
             >
@@ -221,8 +226,11 @@ export function PlanView() {
         )}
       </div>
 
-      {/* Documento da Nutricionista */}
-      <NutritionDocCard />
+      {/* 3. Nutricionista & Bioimpedância (único lugar de gestão da dieta/PDF) */}
+      <div>
+        <p className="section-label">Nutricionista & Bioimpedância</p>
+        <NutritionDocCard />
+      </div>
 
       {videoExercise && (
         <ExerciseVideoModal

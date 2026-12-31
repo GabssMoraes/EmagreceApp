@@ -105,6 +105,25 @@
 .ios-card {
   background-color: #1c1c1e;
   border-radius: 22px;
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.06);
+}
+
+/* Destaque sutil OLED para o card principal (Hero) */
+.ios-hero-card {
+  background: radial-gradient(120% 75% at 50% 0%, rgba(48, 209, 88, 0.14) 0%, rgba(28, 28, 30, 0) 68%), #1c1c1e;
+  border-radius: 22px;
+  box-shadow: inset 0 0 0 1px rgba(48, 209, 88, 0.18);
+}
+
+/* Título de seção padrão iOS (agrupa blocos e facilita achar as funções) */
+.section-label {
+  margin-bottom: 0.5rem;
+  padding: 0 0.25rem;
+  font-size: 13px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: #8e8e93;
 }
 
 .ios-grouped-divider > * + * {

@@ -151,6 +151,7 @@ interface AppState {
   setActiveCardioCompleted: (completed: boolean) => void;
   cancelWorkout: () => void;
   finishWorkout: () => Promise<WorkoutSummary | null>;
+  deleteWorkoutSession: (sessionId: number) => Promise<void>;
   getPreviousTopRepStreak: (exerciseId: string) => number;
   getLastWeightForExercise: (exerciseId: string) => number;
   getExerciseHistoryStats: (exerciseId: string) => ExerciseHistoryStats;
@@ -848,6 +849,24 @@ export const useAppStore = create<AppState>((set, get) => ({
       return null;
     } finally {
       finishInFlight = false;
+    }
+  },
+
+  deleteWorkoutSession: async (sessionId) => {
+    const { sessions, profile } = get();
+    await db.workoutSessions.delete(sessionId);
+    const nextSessions = sessions.filter((s) => s.id !== sessionId);
+
+    if (profile) {
+      const updatedProfile: UserProfile = {
+        ...profile,
+        lastWorkoutDate: nextSessions[0]?.date ?? null
+      };
+      await db.profile.put(updatedProfile);
+      const inactivity = assessInactivity(updatedProfile, getTodayIsoDate());
+      set({ sessions: nextSessions, profile: updatedProfile, inactivity });
+    } else {
+      set({ sessions: nextSessions });
     }
   },
 

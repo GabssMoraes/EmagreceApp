@@ -92,7 +92,13 @@ export function RestTimerBanner({ initialSeconds, onFinish }: RestTimerBannerPro
 
   return (
     <div className="animate-in fixed inset-x-0 bottom-3 z-40 mx-auto max-w-md px-4 pb-safe">
-      <div className="overflow-hidden rounded-[26px] bg-[#1C1C1E]/90 shadow-2xl shadow-black ring-1 ring-white/10 backdrop-blur-2xl">
+      <div
+        className={`overflow-hidden rounded-[26px] bg-[#1C1C1E]/90 shadow-2xl shadow-black backdrop-blur-2xl transition-shadow ${
+          remaining === 0
+            ? 'ring-2 ring-[#30D158]/80 shadow-[#30D158]/25 animate-pulse'
+            : 'ring-1 ring-white/10'
+        }`}
+      >
         <div className="h-1 w-full bg-white/10">
           <div
             className="h-full bg-[#30D158] transition-[width] duration-300 ease-linear"
