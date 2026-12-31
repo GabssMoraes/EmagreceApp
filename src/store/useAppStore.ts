@@ -214,6 +214,25 @@ export const useAppStore = create<AppState>((set, get) => ({
           activeProfile = { ...activeProfile, lastInactivityCheckDate: today };
           await db.profile.put(activeProfile);
         }
+
+        // Garante promoção imediata se XP + semanas consistentes já foram batidos
+        const syncedWeeks = Math.max(
+          activeProfile.consistentWeeks,
+          Math.floor(sessions.length / Math.max(2, activeProfile.daysPerWeek))
+        );
+        const syncedLevel = resolveLevelProgress(
+          activeProfile.levelId,
+          activeProfile.xp,
+          syncedWeeks
+        );
+        if (syncedLevel !== activeProfile.levelId || syncedWeeks !== activeProfile.consistentWeeks) {
+          activeProfile = {
+            ...activeProfile,
+            consistentWeeks: syncedWeeks,
+            levelId: syncedLevel
+          };
+          await db.profile.put(activeProfile);
+        }
       }
 
       set({
@@ -698,7 +717,7 @@ export const useAppStore = create<AppState>((set, get) => ({
     const cardioPlan =
       activeWorkout.planDay.cardio ??
       buildCardioPlanForDay(profile, activeWorkout.planDay.focus, 0);
-    const cardioBonusXp = cardioDone ? 25 : 0;
+    const cardioBonusXp = cardioDone ? 15 : 0;
     const xpEarned =
       calculateWorkoutXp(completedSets, nextStreak, hadLoadIncrease || prCount > 0) +
       cardioBonusXp;

@@ -15,8 +15,7 @@ import {
 } from 'lucide-react';
 import {
   buildCardioPlanForDay,
-  getLevelById,
-  getNextLevel,
+  getLevelProgressStats,
   getWeeklyProgress
 } from '../engine/trainingEngine';
 import { useAppStore } from '../store/useAppStore';
@@ -52,17 +51,8 @@ export function TodayView() {
 
   if (!profile || !currentPlan) return null;
 
-  const level = getLevelById(profile.levelId);
-  const nextLevel = getNextLevel(profile.levelId);
-  const xpProgress = nextLevel
-    ? Math.min(
-        100,
-        Math.max(
-          5,
-          Math.round(((profile.xp - level.minXp) / (nextLevel.minXp - level.minXp)) * 100)
-        )
-      )
-    : 100;
+  const levelStats = getLevelProgressStats(profile);
+  const { level, overallPct: xpProgress } = levelStats;
 
   const ringRadius = 30;
   const ringCircumference = 2 * Math.PI * ringRadius;
@@ -137,8 +127,7 @@ export function TodayView() {
           <p className="text-xs font-medium text-[#8E8E93]">Seu nível</p>
           <p className="truncate text-xl font-bold tracking-tight text-white">{level.label}</p>
           <p className="mt-0.5 text-xs text-[#30D158]">
-            {profile.xp} XP
-            {nextLevel ? ` • faltam ${Math.max(0, nextLevel.minXp - profile.xp)} XP` : ' • Nível Máximo'}
+            {profile.xp} XP • {levelStats.requirementText}
           </p>
         </div>
       </div>

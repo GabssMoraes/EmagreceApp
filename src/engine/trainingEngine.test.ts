@@ -117,8 +117,9 @@ describe('trainingEngine', () => {
   });
 
   it('advances level only when both XP and consistent weeks are met', () => {
-    expect(resolveLevelProgress('iniciante_1', 700, 1)).toBe('iniciante_1');
-    expect(resolveLevelProgress('iniciante_1', 700, 2)).toBe('iniciante_2');
+    expect(resolveLevelProgress('iniciante_1', 1600, 2)).toBe('iniciante_1');
+    expect(resolveLevelProgress('iniciante_1', 1200, 3)).toBe('iniciante_1');
+    expect(resolveLevelProgress('iniciante_1', 1600, 3)).toBe('iniciante_2');
   });
 
   it('builds a valid local fallback weekly plan matching daysPerWeek', () => {

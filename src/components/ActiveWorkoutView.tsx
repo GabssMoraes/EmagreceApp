@@ -824,7 +824,7 @@ export function ActiveWorkoutView() {
               }`}
             >
               <Check className="h-4 w-4" strokeWidth={2.5} />
-              {activeWorkout.cardioCompleted ? 'Cardio feito' : 'Concluir (+25 XP)'}
+              {activeWorkout.cardioCompleted ? 'Cardio feito' : 'Concluir (+15 XP)'}
             </button>
           </div>
         </div>

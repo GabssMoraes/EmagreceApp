@@ -8,7 +8,7 @@ import {
   XAxis,
   YAxis
 } from 'recharts';
-import { LEVELS, getLevelById, getNextLevel } from '../engine/trainingEngine';
+import { LEVELS, getLevelProgressStats } from '../engine/trainingEngine';
 import { useAppStore } from '../store/useAppStore';
 
 function formatShortDate(isoDate: string) {
@@ -52,14 +52,9 @@ export function ProgressView() {
     setShowWeightInput(false);
   };
 
-  const currentLevel = getLevelById(profile.levelId);
-  const nextLevel = getNextLevel(profile.levelId);
-  const xpPct = nextLevel
-    ? Math.min(
-        100,
-        Math.max(4, Math.round(((profile.xp - currentLevel.minXp) / (nextLevel.minXp - currentLevel.minXp)) * 100))
-      )
-    : 100;
+  const levelStats = getLevelProgressStats(profile);
+  const currentLevel = levelStats.level;
+  const xpPct = levelStats.overallPct;
 
   const chartData = [...sessions]
     .slice(0, 12)
@@ -127,7 +122,7 @@ export function ProgressView() {
         <div className="flex items-baseline justify-between gap-2">
           <p className="text-[17px] font-bold text-white">{currentLevel.label}</p>
           <span className="text-xs font-semibold tabular-nums text-[#30D158]">
-            {nextLevel ? `faltam ${Math.max(0, nextLevel.minXp - profile.xp)} XP` : 'Nível máximo'}
+            {levelStats.requirementText}
           </span>
         </div>
         <div className="mt-2.5 h-2 overflow-hidden rounded-full bg-white/10">
@@ -136,6 +131,12 @@ export function ProgressView() {
             style={{ width: `${xpPct}%` }}
           />
         </div>
+        {levelStats.nextLevel && (
+          <p className="mt-2 text-[11px] tabular-nums text-[#8E8E93]">
+            Meta para {levelStats.nextLevel.label}: {profile.xp}/{levelStats.nextLevel.minXp} XP ·{' '}
+            {profile.consistentWeeks}/{levelStats.nextLevel.minConsistentWeeks} semanas consistentes
+          </p>
+        )}
       </div>
 
       {/* Peso Corporal + Tendência */}
@@ -365,9 +366,12 @@ export function ProgressView() {
                     )}
                   </div>
                 </div>
-                <span className="shrink-0 text-xs font-medium tabular-nums text-[#8E8E93]">
-                  {lvl.minXp} XP
-                </span>
+                <div className="shrink-0 text-right text-xs font-medium tabular-nums text-[#8E8E93]">
+                  <p>{lvl.minXp} XP</p>
+                  {lvl.minConsistentWeeks > 0 && (
+                    <p className="text-[10px] text-[#636366]">{lvl.minConsistentWeeks} sem.</p>
+                  )}
+                </div>
               </div>
             );
           })}

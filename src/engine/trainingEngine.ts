@@ -34,8 +34,8 @@ export const LEVELS: LevelDefinition[] = [
     index: 1,
     label: 'Iniciante II',
     tier: 'Iniciante',
-    minXp: 600,
-    minConsistentWeeks: 2,
+    minXp: 1500,
+    minConsistentWeeks: 3,
     setsMultiplier: 1,
     description: 'Base construída! Hora de evoluir cargas com segurança e regularidade.'
   },
@@ -44,8 +44,8 @@ export const LEVELS: LevelDefinition[] = [
     index: 2,
     label: 'Intermediário I',
     tier: 'Intermediário',
-    minXp: 1600,
-    minConsistentWeeks: 6,
+    minXp: 4000,
+    minConsistentWeeks: 8,
     setsMultiplier: 1.05,
     description: 'Mais volume semanal e controle fino de esforço (RPE) em cada série.'
   },
@@ -54,8 +54,8 @@ export const LEVELS: LevelDefinition[] = [
     index: 3,
     label: 'Intermediário II',
     tier: 'Intermediário',
-    minXp: 3200,
-    minConsistentWeeks: 12,
+    minXp: 8000,
+    minConsistentWeeks: 16,
     setsMultiplier: 1.15,
     description: 'Treinos sólidos, alta consistência e progressão estruturada.'
   },
@@ -64,8 +64,8 @@ export const LEVELS: LevelDefinition[] = [
     index: 4,
     label: 'Avançado I',
     tier: 'Avançado',
-    minXp: 5500,
-    minConsistentWeeks: 20,
+    minXp: 14000,
+    minConsistentWeeks: 26,
     setsMultiplier: 1.25,
     description: 'Alto volume, domínio técnico e uso pontual de técnicas avançadas.'
   },
@@ -74,8 +74,8 @@ export const LEVELS: LevelDefinition[] = [
     index: 5,
     label: 'Avançado II',
     tier: 'Avançado',
-    minXp: 8500,
-    minConsistentWeeks: 30,
+    minXp: 22000,
+    minConsistentWeeks: 40,
     setsMultiplier: 1.35,
     description: 'Nível máximo: disciplina de atleta, foco total em performance e longevidade.'
   }
@@ -108,6 +108,68 @@ export function resolveLevelProgress(
   }
 
   return target.id;
+}
+
+export interface LevelProgressStats {
+  level: LevelDefinition;
+  nextLevel: LevelDefinition | null;
+  overallPct: number;
+  xpMissing: number;
+  weeksMissing: number;
+  requirementText: string;
+}
+
+export function getLevelProgressStats(profile: UserProfile): LevelProgressStats {
+  const level = getLevelById(profile.levelId);
+  const nextLevel = getNextLevel(profile.levelId);
+
+  if (!nextLevel) {
+    return {
+      level,
+      nextLevel: null,
+      overallPct: 100,
+      xpMissing: 0,
+      weeksMissing: 0,
+      requirementText: 'Nível máximo'
+    };
+  }
+
+  const xpSpan = Math.max(1, nextLevel.minXp - level.minXp);
+  const xpPct = Math.min(1, Math.max(0, (profile.xp - level.minXp) / xpSpan));
+
+  const weeksSpan = Math.max(1, nextLevel.minConsistentWeeks - level.minConsistentWeeks);
+  const weeksPct = Math.min(
+    1,
+    Math.max(0, (profile.consistentWeeks - level.minConsistentWeeks) / weeksSpan)
+  );
+
+  const xpMissing = Math.max(0, nextLevel.minXp - profile.xp);
+  const weeksMissing = Math.max(0, nextLevel.minConsistentWeeks - profile.consistentWeeks);
+
+  // Só chega a 100% quando XP e semanas consistentes forem ambos atingidos
+  const rawPct = Math.round(((xpPct + weeksPct) / 2) * 100);
+  const overallPct =
+    xpMissing === 0 && weeksMissing === 0 ? 100 : Math.min(99, Math.max(3, rawPct));
+
+  let requirementText: string;
+  if (xpMissing > 0 && weeksMissing > 0) {
+    requirementText = `faltam ${xpMissing} XP e ${weeksMissing} sem.`;
+  } else if (xpMissing > 0) {
+    requirementText = `faltam ${xpMissing} XP`;
+  } else if (weeksMissing > 0) {
+    requirementText = `XP ok · ${weeksMissing === 1 ? 'falta 1 sem.' : `faltam ${weeksMissing} sem.`}`;
+  } else {
+    requirementText = 'Pronto para subir!';
+  }
+
+  return {
+    level,
+    nextLevel,
+    overallPct,
+    xpMissing,
+    weeksMissing,
+    requirementText
+  };
 }
 
 export interface GoalTargets {
@@ -466,10 +528,10 @@ export function calculateWorkoutXp(
   streakDays: number,
   hadLoadIncrease: boolean
 ): number {
-  const baseXp = 100;
-  const setsXp = Math.min(80, completedSetsCount * 4);
-  const streakBonus = Math.min(60, streakDays * 5);
-  const prBonus = hadLoadIncrease ? 35 : 0;
+  const baseXp = 60;
+  const setsXp = Math.min(45, completedSetsCount * 3);
+  const streakBonus = Math.min(30, streakDays * 3);
+  const prBonus = hadLoadIncrease ? 20 : 0;
   return baseXp + setsXp + streakBonus + prBonus;
 }
 
