@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { Footprints, Play, RefreshCw, Repeat, Sparkles, X } from 'lucide-react';
-import { buildCardioPlanForDay } from '../engine/trainingEngine';
+import { buildCardioPlanForDay, getPlanCycleStatus } from '../engine/trainingEngine';
 import { useAppStore } from '../store/useAppStore';
 import type { PlannedExercise } from '../types';
 import { ExerciseVideoModal } from './ExerciseVideoModal';
@@ -12,6 +12,7 @@ const SWAP_REASONS = ['Máquina ocupada', 'Senti dor', 'Quero variar'];
 export function PlanView() {
   const profile = useAppStore((s) => s.profile);
   const currentPlan = useAppStore((s) => s.currentPlan);
+  const sessions = useAppStore((s) => s.sessions);
   const settings = useAppStore((s) => s.settings);
   const aiBusy = useAppStore((s) => s.aiBusy);
   const regenerateWeeklyPlan = useAppStore((s) => s.regenerateWeeklyPlan);
@@ -43,6 +44,7 @@ export function PlanView() {
   const hasApiKey = Boolean(settings?.geminiApiKey);
   const safeIdx = Math.min(selectedDayIdx, Math.max(0, currentPlan.days.length - 1));
   const selectedDay = currentPlan.days[safeIdx];
+  const cycle = getPlanCycleStatus(currentPlan, sessions, profile?.daysPerWeek ?? 4);
   const dayCardio =
     selectedDay && profile
       ? selectedDay.cardio ?? buildCardioPlanForDay(profile, selectedDay.focus, safeIdx)
@@ -66,6 +68,45 @@ export function PlanView() {
           Plano
         </h1>
         <p className="mt-2 text-sm leading-relaxed text-[#8E8E93]">{currentPlan.summary}</p>
+      </div>
+
+      {/* Ciclo do Plano (aviso de troca de ficha) */}
+      <div
+        className={`ios-card p-4 ${
+          cycle.shouldRotate ? 'ring-1 ring-[#0A84FF]/50' : ''
+        }`}
+      >
+        <div className="flex items-baseline justify-between gap-2">
+          <p className="text-xs font-semibold uppercase tracking-wider text-[#8E8E93]">
+            Ciclo da ficha atual
+          </p>
+          <span
+            className={`text-xs font-bold tabular-nums ${
+              cycle.shouldRotate
+                ? 'text-[#0A84FF]'
+                : cycle.approachingRotation
+                  ? 'text-[#FF9F0A]'
+                  : 'text-[#30D158]'
+            }`}
+          >
+            {cycle.workoutsDone}/{cycle.targetWorkouts} treinos
+          </span>
+        </div>
+        <div className="mt-2 h-1.5 overflow-hidden rounded-full bg-white/10">
+          <div
+            className={`h-full rounded-full transition-all ${
+              cycle.shouldRotate ? 'bg-[#0A84FF]' : 'bg-[#30D158]'
+            }`}
+            style={{ width: `${cycle.progressPct}%` }}
+          />
+        </div>
+        <p className="mt-2 text-xs text-[#8E8E93]">
+          {cycle.shouldRotate
+            ? 'Ciclo concluído! Toque em "Gerar com IA" para montar um treino novo e evitar platô.'
+            : cycle.approachingRotation
+              ? `Faltam só ${cycle.remainingWorkouts} treino(s) para trocar de ficha.`
+              : `Troca recomendada após ${cycle.targetWorkouts} treinos (~4 semanas).`}
+        </p>
       </div>
 
       {/* Botões principais */}

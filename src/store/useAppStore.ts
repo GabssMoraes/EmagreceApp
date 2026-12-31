@@ -392,7 +392,7 @@ export const useAppStore = create<AppState>((set, get) => ({
   },
 
   regenerateWeeklyPlan: async (useGemini) => {
-    const { profile, settings, sessions } = get();
+    const { profile, settings, sessions, currentPlan } = get();
     if (!profile) return;
     set({ aiBusy: true, error: null });
     try {
@@ -402,7 +402,8 @@ export const useAppStore = create<AppState>((set, get) => ({
               settings.geminiApiKey,
               settings.geminiModel,
               profile,
-              sessions
+              sessions,
+              currentPlan
             )
           : buildFallbackWeeklyPlan(profile);
 

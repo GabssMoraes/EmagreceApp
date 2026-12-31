@@ -16,6 +16,7 @@ import {
 import {
   buildCardioPlanForDay,
   getLevelProgressStats,
+  getPlanCycleStatus,
   getWeeklyProgress
 } from '../engine/trainingEngine';
 import { useAppStore } from '../store/useAppStore';
@@ -42,6 +43,7 @@ export function TodayView() {
   const aiBusy = useAppStore((s) => s.aiBusy);
   const startWorkout = useAppStore((s) => s.startWorkout);
   const refreshDailyMotivation = useAppStore((s) => s.refreshDailyMotivation);
+  const regenerateWeeklyPlan = useAppStore((s) => s.regenerateWeeklyPlan);
 
   const [selectedDayIndex, setSelectedDayIndex] = useState(() => {
     if (!currentPlan || currentPlan.days.length === 0) return 0;
@@ -61,6 +63,7 @@ export function TodayView() {
   const safeIndex = Math.min(selectedDayIndex, currentPlan.days.length - 1);
   const todayWorkout = currentPlan.days[safeIndex];
   const weekly = getWeeklyProgress(sessions, profile.daysPerWeek);
+  const cycle = getPlanCycleStatus(currentPlan, sessions, profile.daysPerWeek);
   const todayCardio = todayWorkout
     ? todayWorkout.cardio ?? buildCardioPlanForDay(profile, todayWorkout.focus, safeIndex)
     : null;
@@ -167,6 +170,34 @@ export function TodayView() {
           ))}
         </div>
       </div>
+
+      {cycle.shouldRotate && (
+        <div className="ios-card space-y-3 border border-[#0A84FF]/30 bg-[#0A84FF]/10 p-4">
+          <div className="flex items-start gap-2.5">
+            <RefreshCw className="mt-0.5 h-5 w-5 shrink-0 text-[#0A84FF]" />
+            <div>
+              <p className="text-[15px] font-bold text-white">Hora de trocar de treino!</p>
+              <p className="mt-0.5 text-[13px] leading-snug text-white/80">
+                Você completou {cycle.workoutsDone} treinos com esta ficha. Gere um novo ciclo para
+                variar os estímulos e evitar platô.
+              </p>
+            </div>
+          </div>
+          <button
+            type="button"
+            disabled={aiBusy}
+            onClick={() => regenerateWeeklyPlan(Boolean(settings?.geminiApiKey))}
+            className="flex min-h-11 w-full items-center justify-center gap-2 rounded-full bg-[#0A84FF] text-[15px] font-semibold text-white active:scale-[0.98] disabled:opacity-40"
+          >
+            <Sparkles className={`h-4 w-4 ${aiBusy ? 'animate-spin' : ''}`} />
+            {aiBusy
+              ? 'Criando novo ciclo…'
+              : settings?.geminiApiKey
+                ? 'Gerar novo treino com IA'
+                : 'Gerar novo treino'}
+          </button>
+        </div>
+      )}
 
       {showReadaptation && (
         <div className="flex items-start gap-3 rounded-2xl bg-[#FF9F0A]/15 p-4 text-[13px] text-[#FFD60A]">

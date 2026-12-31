@@ -6,6 +6,7 @@ import {
   buildFallbackWeeklyPlan,
   calculateRestSeconds,
   evaluateLoadProgression,
+  getPlanCycleStatus,
   getWeeklyProgress,
   resolveLevelProgress
 } from './trainingEngine';
@@ -208,5 +209,32 @@ describe('trainingEngine', () => {
     expect(summary.days).toHaveLength(7);
     expect(summary.days[0].done).toBe(true); // segunda 21/12
     expect(summary.days[2].isToday).toBe(true); // quarta 23/12
+  });
+
+  it('detects when current workout plan cycle should rotate', () => {
+    const plan = buildFallbackWeeklyPlan(baseProfile);
+    plan.createdAt = '2026-12-01T10:00:00Z';
+
+    const makeSession = (i: number) => ({
+      date: `2026-12-${String(i + 2).padStart(2, '0')}`,
+      startedAt: `2026-12-${String(i + 2).padStart(2, '0')}T10:00:00Z`,
+      finishedAt: `2026-12-${String(i + 2).padStart(2, '0')}T11:00:00Z`,
+      planDayId: 'day-a',
+      dayLabel: 'Treino A',
+      focus: 'Superiores',
+      exercises: [],
+      totalVolumeKg: 1000,
+      xpEarned: 120,
+      wasReadaptation: false
+    });
+
+    const mid = getPlanCycleStatus(plan, Array.from({ length: 14 }, (_, i) => makeSession(i)), 4);
+    expect(mid.targetWorkouts).toBe(16);
+    expect(mid.approachingRotation).toBe(true);
+    expect(mid.shouldRotate).toBe(false);
+
+    const done = getPlanCycleStatus(plan, Array.from({ length: 16 }, (_, i) => makeSession(i)), 4);
+    expect(done.shouldRotate).toBe(true);
+    expect(done.remainingWorkouts).toBe(0);
   });
 });

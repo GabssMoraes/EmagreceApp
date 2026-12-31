@@ -143,7 +143,8 @@ export async function generateWeeklyPlanWithGemini(
   apiKey: string,
   model: string,
   profile: UserProfile,
-  recentSessions: WorkoutSession[]
+  recentSessions: WorkoutSession[],
+  previousPlan?: WeeklyPlan | null
 ): Promise<WeeklyPlan> {
   if (!apiKey.trim()) {
     throw new Error('Adicione sua chave da API Gemini nas Configurações primeiro.');
@@ -177,6 +178,17 @@ DOCUMENTO DA NUTRICIONISTA / BIOIMPEDÂNCIA DO ALUNO (MUITO IMPORTANTE — ALINH
 `
     : '';
 
+  const previousPlanBlock = previousPlan
+    ? `
+PLANO ANTERIOR (TROCA DE CICLO — VARIE OS EXERCÍCIOS E ESTÍMULOS PARA EVITAR PLATÔ):
+- Divisão anterior: ${previousPlan.splitName}
+- Exercícios anteriores: ${previousPlan.days
+        .flatMap((d) => d.exercises.map((e) => e.name))
+        .slice(0, 18)
+        .join(', ')}
+`
+    : '';
+
   const prompt = `
 Você é um personal trainer experiente, motivador e focado em segurança articular.
 Monte um plano semanal de musculação em JSON puro (sem markdown extra) para o aluno abaixo:
@@ -191,7 +203,7 @@ PERFIL DO ALUNO:
 - Peso: ${profile.weightKg} kg | Altura: ${profile.heightCm} cm | Idade: ${profile.age} anos
 - Lesões/limitações: ${profile.limitations || 'Nenhuma informada'}
 - Em semana de readaptação? ${profile.readaptationWorkoutsRemaining > 0 ? 'SIM (use volume moderado e cargas leves)' : 'Não'}
-${nutritionBlock}
+${nutritionBlock}${previousPlanBlock}
 HISTÓRICO RECENTE:
 ${recentSummary}
 

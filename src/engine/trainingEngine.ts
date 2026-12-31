@@ -1009,3 +1009,49 @@ export function buildFallbackWeeklyReview(
     adjustment
   };
 }
+
+export interface PlanCycleStatus {
+  workoutsDone: number;
+  targetWorkouts: number;
+  remainingWorkouts: number;
+  progressPct: number;
+  shouldRotate: boolean;
+  approachingRotation: boolean;
+}
+
+export function getPlanCycleStatus(
+  currentPlan: WeeklyPlan | null,
+  sessions: WorkoutSession[],
+  daysPerWeek: number
+): PlanCycleStatus {
+  // Mesociclo padrão de ~4 semanas completas (mín. 12, máx. 24 treinos)
+  const targetWorkouts = Math.max(12, Math.min(24, Math.max(2, daysPerWeek) * 4));
+  if (!currentPlan) {
+    return {
+      workoutsDone: 0,
+      targetWorkouts,
+      remainingWorkouts: targetWorkouts,
+      progressPct: 0,
+      shouldRotate: false,
+      approachingRotation: false
+    };
+  }
+
+  const planStartMs = new Date(currentPlan.createdAt).getTime();
+  const workoutsDone = sessions.filter((s) => {
+    const t = new Date(s.finishedAt || s.startedAt || `${s.date}T12:00:00`).getTime();
+    return Number.isFinite(t) && Number.isFinite(planStartMs) ? t >= planStartMs : true;
+  }).length;
+
+  const remainingWorkouts = Math.max(0, targetWorkouts - workoutsDone);
+  const progressPct = Math.min(100, Math.round((workoutsDone / targetWorkouts) * 100));
+
+  return {
+    workoutsDone,
+    targetWorkouts,
+    remainingWorkouts,
+    progressPct,
+    shouldRotate: workoutsDone >= targetWorkouts,
+    approachingRotation: remainingWorkouts > 0 && remainingWorkouts <= 2
+  };
+}
